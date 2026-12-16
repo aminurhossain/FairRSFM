@@ -2,13 +2,14 @@
 
 <h1>FairRSFM: A Biome-Aware Benchmark and Debiasing Framework for Remote Sensing Foundation Models</h1>
 
-Md Aminur Hossain<sup>1</sup>, Omkumar Vaghasiya<sup>2</sup>, Rajeev Ranjan Dwivedi<sup>3</sup>,<br>
-Vinod K. Kurmi<sup>3</sup>, Sanjay K. Singh<sup>1</sup>, Biplab Banerjee<sup>4</sup>
-
-<sup>1</sup> Space Applications Centre, Indian Space Research Organisation, Ahmedabad, India<br>
-<sup>2</sup> Department of Electrical Engineering and Computer Science, IISER Bhopal, India<br>
-<sup>3</sup> Department of Data Science and Engineering, IISER Bhopal, India<br>
-<sup>4</sup> Centre of Studies in Resources Engineering, Indian Institute of Technology Bombay, India
+<p>
+  <a href="https://aminurhossain.github.io/">Md Aminur Hossain</a>,
+  <a href="https://om-vaghasiya.netlify.app/">Omkumar Vaghasiya</a>,
+  <a href="https://rajeev-dw9.github.io/">Rajeev Ranjan Dwivedi</a>,<br>
+  <a href="https://vinodkkurmi.github.io/">Vinod K. Kurmi</a>,
+  <a href="https://www.researchgate.net/profile/Sanjay-Singh-65">Sanjay K. Singh</a>,
+  <a href="https://biplab-banerjee.github.io/">Biplab Banerjee</a>
+</p>
 
 <p>
   <a href="https://arxiv.org/abs/2610.05790"><img src="https://img.shields.io/badge/arXiv-2610.05790-B31B1B.svg" alt="arXiv 2610.05790"></a>
