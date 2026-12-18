@@ -8,6 +8,10 @@
 *.yaml text eol=lf
 *.toml text eol=lf
 *.json text eol=lf
+*.sh text eol=lf
+
+# Preserve exact metadata bytes for checksum verification across platforms.
+metadata/** -text
 
 *.png binary
 *.jpg binary
