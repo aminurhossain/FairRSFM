@@ -119,3 +119,38 @@ def load_biome_mapping(mapping_path: Union[str, Path]) -> Dict[str, str]:
                 mapping[str(sid)] = get_macro_group(code)
 
     return mapping
+
+# MMEarth's native biome values are zero-based in this source-specific order.
+MMEARTH_SOURCE_TO_RESOLVE = (11, 1, 12, 13, 8, 6, 5, 4, 10, 14, 9, 7, 2, 3)
+
+
+def mmearth_resolve_id(source_id):
+    """Translate native 0..13 values; never interpret them as RESOLVE codes."""
+    if source_id is None:
+        return None
+    value = int(source_id)
+    if not 0 <= value < len(MMEARTH_SOURCE_TO_RESOLVE):
+        raise ValueError(f"Invalid MMEarth source biome ID: {source_id}")
+    return MMEARTH_SOURCE_TO_RESOLVE[value]
+
+
+def load_sample_groups(path, group_scheme):
+    """Read the release's authoritative samples.csv with stable group names."""
+    import csv
+    if group_scheme not in {"raw14", "macro6"}:
+        raise ValueError("group_scheme must be raw14 or macro6")
+    mapping = {}
+    with Path(path).open(newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            sid = row["sample_id"]
+            if sid in mapping:
+                raise ValueError(f"Duplicate sample_id {sid!r} in {path}")
+            raw = int(row["resolve_biome_id"]) if row["resolve_biome_id"] else None
+            macro = int(row["macro6_id"]) if row["macro6_id"] else None
+            if raw is not None and (raw not in RAW_BIOMES or RAW_TO_MACRO_ID[raw] != macro):
+                raise ValueError(f"Inconsistent biome taxonomy for {sid!r}")
+            mapping[sid] = (RAW_BIOMES.get(raw, "Unknown") if group_scheme == "raw14"
+                            else MACRO_GROUPS.get(macro, "Unknown"))
+    if not mapping:
+        raise ValueError(f"No sample metadata in {path}")
+    return mapping

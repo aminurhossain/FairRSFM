@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "inputs": {
+    "reference_taxonomy": {
+      "filename": "taxonomy.py",
+      "sha256": "6dfe23c1a8d3105fc22a2d17724827fc9cab00ad1f368deb2149ce6cd7da463e",
+      "bytes": 5228
+    },
+    "eurosat/eurosat_biome_mapping.json": {
+      "filename": "eurosat_biome_mapping.json",
+      "sha256": "fa94464287a8b90117fe4b1442ce967effbfb34be3ed33ce7be3d737d82ec894",
+      "bytes": 1044527
+    },
+    "eurosat/default_partition.json": {
+      "filename": "default_partition.json",
+      "sha256": "2a27f538ec717f0744e0d4e5bcbbeb92fdd7d9a4a4c223c09285c314847a1475",
+      "bytes": 62795
+    },
+    "eurosat/band_stats.json": {
+      "filename": "band_stats.json",
+      "sha256": "bff7beea55b7e9498881309b7c315816a035dffa258de6be0fda0a7af775709d",
+      "bytes": 5030
+    },
+    "bigearthnet/bigearthnet_biome_mapping.json": {
+      "filename": "bigearthnet_biome_mapping.json",
+      "sha256": "f684960c9fa165becbf81bab3d6e395556425ff47d435bfb7625fb94fa953b7b",
+      "bytes": 5742205
+    },
+    "bigearthnet/default_partition.json": {
+      "filename": "default_partition.json",
+      "sha256": "06c254f020107ae07a31be23cd5b28bfef3a691c754cf2eb8558255fa7573724",
+      "bytes": 367454
+    },
+    "bigearthnet/band_stats.json": {
+      "filename": "band_stats.json",
+      "sha256": "785cbf59eda69f2ef5e2bfddda3a740e3bd7ebfc2b550a97c15a7a2d6d3168f7",
+      "bytes": 4754
+    },
+    "sa_crop/sa_crop_biome_mapping.json": {
+      "filename": "sa_crop_biome_mapping.json",
+      "sha256": "4c22d4159a8018e643dd3c18701b8d3812e40ba031025b4c5d2a0a363d72a9c9",
+      "bytes": 1515066
+    },
+    "sa_crop/default_partition.json": {
+      "filename": "default_partition.json",
+      "sha256": "b2741a8b1196f866465166818ea9de396d67be6af0a7254343ff6dd9c5817ec1",
+      "bytes": 325052
+    },
+    "sa_crop/band_stats.json": {
+      "filename": "band_stats.json",
+      "sha256": "c5335894511f7414499b5652819f1162fcb53dc94a6bd39846fc74b5a96dcf3e",
+      "bytes": 4789
+    },
+    "cloudsen12/cloudsen12_samples_with_biomes.csv": {
+      "filename": "cloudsen12_samples_with_biomes.csv",
+      "sha256": "6041139677ef8921e07d133b3d919a47110dad591d1d199f03a59934e7f27b97",
+      "bytes": 876354
+    },
+    "cloudsen12/cloudsen12_stratified_14biomes_splits.json": {
+      "filename": "cloudsen12_stratified_14biomes_splits.json",
+      "sha256": "85f67aef7767d6b6f44f7a2ef0689020b5e8cea2c5a7e21244da636a9c9704af",
+      "bytes": 54069
+    },
+    "mmearth/data_20k_balanced_splits.json": {
+      "filename": "data_20k_balanced_splits.json",
+      "sha256": "9380ddab193e7717d5fdaa45fa2f6b00f9f2fc410c7462fd25767af83f719b6b",
+      "bytes": 208852
+    },
+    "mmearth/data_20k_balanced_band_stats.json": {
+      "filename": "data_20k_balanced_band_stats.json",
+      "sha256": "2840882944b69b2cfb05455b560277a81cf125fcf5c7ad910159f6f46cd1bc7e",
+      "bytes": 4419
+    },
+    "mmearth/historical_subset_tile_info": {
+      "filename": "data_20k_balanced_tile_info.json",
+      "sha256": "cea1eee78b0e7bdf31260d8e02951561201b4faa41e68b27ccc31c39a6cae100",
+      "bytes": 34059376
+    },
+    "mmearth/historical_sampling_manifest": {
+      "filename": "data_20k_balanced_manifest.json",
+      "sha256": "cfa63474ac298876866b63bd99dfb8d68f3663f96e9d2fe72286028026206688",
+      "bytes": 4980
+    },
+    "mmearth/upstream_tile_info": {
+      "filename": "data_100k_v001_tile_info.json",
+      "sha256": "fa0cc56046c76ccf3fa9bb5ec1b2b2facf1793fe05abf9949e11d29e49b796bf",
+      "bytes": 111792744
+    },
+    "mmearth/upstream_band_stats": {
+      "filename": "data_100k_v001_band_stats.json",
+      "sha256": "2840882944b69b2cfb05455b560277a81cf125fcf5c7ad910159f6f46cd1bc7e",
+      "bytes": 4419
+    },
+    "mmearth/upstream_splits": {
+      "filename": "data_100k_v001_splits.json",
+      "sha256": "d195d2cd0b5f18ac6259cf391b6cd43a55701f867cbd690b3c35df413c0381d4",
+      "bytes": 688553
+    }
+  },
+  "imagery_checksums": "Not computed; provenance hashes cover metadata inputs only."
+}

@@ -1,3 +1,4 @@
+# Modified for FairRSFM release: use package-relative position embedding imports.
 # --------------------------------------------------------
 # References:
 # MAE: https://github.com/facebookresearch/mae
@@ -11,7 +12,7 @@ import torch.nn as nn
 
 import timm.models.vision_transformer
 from timm.models.vision_transformer import PatchEmbed
-from util.pos_embed import get_2d_sincos_pos_embed, get_1d_sincos_pos_embed_from_grid
+from .util.pos_embed import get_2d_sincos_pos_embed, get_1d_sincos_pos_embed_from_grid
 
 
 class GroupChannelsVisionTransformer(timm.models.vision_transformer.VisionTransformer):

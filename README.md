@@ -17,7 +17,7 @@
   <a href="https://github.com/aminurhossain/FairRSFM"><img src="https://img.shields.io/badge/Code-GitHub-2F6F3E.svg" alt="FairRSFM code on GitHub"></a>
 </p>
 
-**[Overview](#overview) | [Getting started](#getting-started) | [Benchmark](#benchmark) | [Methods](#debiasing-methods) | [Results](#headline-results) | [Code](#code-and-release-status) | [Documentation](#documentation) | [Citation](#citation)**
+**[Overview](#overview) | [Getting started](#getting-started) | [Benchmark](#benchmark) | [Methods](#debiasing-methods) | [Results](#headline-results) | [Code](#code) | [Documentation](#documentation) | [Citation](#citation)**
 
 </div>
 
@@ -138,12 +138,12 @@ The study uses 224 × 224 inputs, batches of 64 for classification and 32 for se
 | 5 | Xeric and Mineralogical | 13 | Sparse vegetation, exposed soil, and mineral background |
 | 6 | Hydrologically Modulated | 9, 14 | Water-driven spectral response and inundation |
 
-For the three regional datasets, unmatched samples remain in training and pooled evaluation. They receive unit weights in DBR and GroupDRO. They do not contribute to group-specific metrics, group-weight updates or BOLP centroid estimation.
+All four methods train on samples with known biome labels. Unmatched regional samples remain in pooled validation and test evaluation and are excluded from group-specific metrics, group-weight updates and BOLP centroid estimation.
 
 <details>
 <summary>Test-set class composition by biome group across all five datasets</summary>
 
-Each bar sums to 100% within a biome group. The shares count images for m-EuroSAT, positive labels for m-BigEarthNet and pixels for segmentation. The chart excludes unmatched samples. The m-SA-Crop-Type panel shows “No Data” pixels to illustrate annotation coverage, but evaluation excludes them.
+Each bar sums to 100% within a biome group. The shares count images for m-EuroSAT, positive labels for m-BigEarthNet and pixels for segmentation. The chart excludes unmatched samples. The m-SA-Crop-Type panel includes the class-0 “No Data” category; the code uses all ten GEO-Bench targets and ignores only pixels labeled −1.
 
 [![Stacked bars showing class composition within each biome group. The land-cover mix varies substantially across MMEarth20K Balanced groups.](assets/figures/class-composition.png)](assets/figures/class-composition.png)
 
@@ -173,7 +173,7 @@ Each bar sums to 100% within a biome group. The shares count images for m-EuroSA
 | BOLP | Representation level | Recenters group embeddings and projects out dominant biome-associated directions | No | No |
 | GroupDRO | Objective level | Increases the weights of high-loss groups during training | No | No |
 
-**Dynamic Biome Reweighting (DBR)** starts with inverse-frequency weights. Each epoch, groups scoring below the smoothed validation mean receive a larger multiplier. The study uses feedback strength α = 0.5, smoothing factor β = 0.9 and ε = 10⁻⁴. Weights are updated without clipping and normalized to unit mean.
+**Dynamic Biome Reweighting (DBR)** starts with inverse-frequency weights. Each epoch, groups scoring below the smoothed validation mean receive a larger multiplier. The study uses feedback strength α = 0.5, smoothing factor β = 0.9 and ε = 10⁻⁴. Raw updated weights have a positive floor of 10⁻⁸ before normalization to unit mean.
 
 **Biome-Orthogonal Linear Probing (BOLP)** estimates group centroids from training features. With *K* active groups, the study removes the subspace spanned by the centroid differences using *K* − 1 directions. At this rank, inference requires no biome label. For UPerNet, BOLP transforms only the deepest feature map.
 
@@ -267,7 +267,7 @@ The main results and method counts above exclude these additional analyses.
 - **Pooled score.** Combine all eligible test samples or pixels before computing per-class scores. Average those scores over the classes present in the test ground truth.
 - **Worst-group score.** Compute each group's score over the classes present in its own ground truth. Take the lowest group score separately for each seed, then average those minima. The weakest group can change between seeds.
 - **Classification** uses macro-F1 on m-EuroSAT and macro-F1 with per-label thresholds selected on validation data (F1@opt) on m-BigEarthNet.
-- **Segmentation** pools valid pixels across patches before computing class IoU. On m-SA-Crop-Type, both pooled and group-specific mIoU exclude “No Data” pixels.
+- **Segmentation** pools valid pixels across patches before computing class IoU. On m-SA-Crop-Type, all ten targets, including class 0, enter pooled and group-specific mIoU when present in the ground truth; pixels labeled −1 are ignored.
 - **Additional metrics** include normalized failure range (NFR), expected calibration error (ECE), disparity in Youden’s J (EOdd) and prediction-rate disparity (DPM). NFR measures the spread between the best and worst groups relative to the group mean.
 
 **Interpreting small groups.** The smallest test groups contain 25 images in m-EuroSAT, 14 in m-BigEarthNet and 13 patches in CloudSEN12. Variation across training seeds does not capture the uncertainty from these small test sets. Each class present in a group carries equal weight in mIoU, so rare classes can affect group rankings.
@@ -305,110 +305,108 @@ This view regroups the predictions from Figure C1 by individual biome. A dagger 
 
 ## Documentation
 
-The linked notes describe the code and earlier experiments. Refer to [Benchmark](#benchmark) and [Headline Results](#headline-results) above for the revised protocol and scores.
+Dataset preparation, pretrained checkpoints and training settings are documented below.
 
 | Document | Contents |
 |---|---|
-| [Benchmark protocol](docs/benchmark.md) | Datasets, sample counts, metadata, backbones, heads, and optimization |
+| [Dataset preparation](docs/datasets.md) | Download links, exact splits, sample IDs, biome mappings and MMEarth subset reconstruction |
+| [Pretrained weights](docs/weights.md) | Checkpoint sources, required encoder variants and filenames |
+| [Training protocol](docs/protocol.md) | Shared settings, heads, preprocessing and checkpoint selection |
 | [Biome taxonomy](docs/biome-groups.md) | 14 raw biomes, six macro-groups, rationales, labeling, and distributions |
 | [Methods and metrics](docs/methods.md) | DBR, BOLP, GroupDRO, task metrics, robustness, calibration, and parity |
 | [Metric definitions](docs/metric-definitions.md) | Metric formulas and evaluation conventions |
-| [Cleanup status](docs/cleanup-status.md) | Implementation checks and remaining work |
-| [Historical results](docs/results.md) | Earlier experiment tables, superseded by the revised manuscript |
 
-## Code and Release Status
+## Code
 
-The repository includes training scripts, checkpoint evaluators and [biome mappings for the three regional datasets](experiments/configs/data_mappings/). Training requires separate downloads of the imagery and pretrained weights. The exact split files used for MMEarth20K Balanced and CloudSEN12 are not included.
-
-> [!IMPORTANT]
-> The tables report the revised manuscript's results. The [shared training code](src/fairrsfm/training/protocol.py) uses only samples with known biomes and updates [DBR](src/fairrsfm/methods/dbr.py) from smoothed training losses. The manuscript retains unmatched regional samples and updates DBR from validation scores. These differences affect direct reproduction of the reported results.
+One launcher supports all **five datasets × four encoders × four methods** with six macro-groups, plus the 14-biome experiments on MMEarth20K Balanced and CloudSEN12. The repository includes the [sample IDs, fixed splits and biome mappings](metadata/) for all five datasets. Download imagery and pretrained encoder weights separately.
 
 | Resource | What it covers |
 |---|---|
-| [Training entry point](train.py) and [job launcher](experiments/run_matrix.py) | Prithvi-EO-2.0, SatMAE and DOFA on `eurosat`, `bigearthnet`, `sa_crop` and `mmearth`. |
-| [Prithvi-EO-2.0 segmentation](experiments/scripts/prithvi/segmentation/) | The m-SA-Crop-Type scripts use UPerNet by default. For MMEarth, run the [task scripts](experiments/scripts/prithvi/segmentation/mmearth_20k/) directly with `--decoder upernet`. |
-| [SatMAE UPerNet scripts](experiments/scripts/satmae/sa_crop_upernet/) | Separate scripts for m-SA-Crop-Type. |
-| [DOFA decoder selection](experiments/train.py) | In `train.py`, `--head upernet` selects the DOFA UPerNet scripts for `sa_crop` and `mmearth`. The switch has no effect on other encoders. |
-| [TerraFM scripts](experiments/scripts/terrafm/) | Separate classification and segmentation workflows for the five datasets. |
-| [CloudSEN12 runner](experiments/scripts/cloudsen12/run_cloudsen12.py) | The 14-biome workflow for all four encoders. |
+| [Launcher](train.sh) and [configuration](configs/benchmark.json) | Choose the dataset, model, method, grouping, seed, GPU and paths. |
+| [Task runners](src/fairrsfm/runners/) and [models](src/fairrsfm/models/) | Frozen encoders with MLP classification heads or UPerNet segmentation heads. |
 | [Biome taxonomy](src/fairrsfm/biomes/taxonomy.py) | The mapping from 14 RESOLVE biome IDs to six macro-groups. |
 | [Methods](src/fairrsfm/methods/) and [evaluation](src/fairrsfm/evaluation/) | Mitigation implementations and checkpoint evaluation scripts. |
-| [Tests](tests/) and [implementation status](docs/cleanup-status.md) | Checks and known limitations of the shared code. |
+| [Data preparation](scripts/) | Reconstruct MMEarth by original tile ID, verify metadata and map coordinates to biomes. |
 
 ### Getting started
 
-From the repository root, use Python 3.10 or newer to inspect the options and preview a run. These commands need no datasets, model weights or GPU.
+Use Linux, Python 3.12 and a CUDA-capable GPU. Install PyTorch for your GPU driver; the commands below use CUDA 11.8.
 
 ```bash
-python train.py --help
-python experiments/run_matrix.py --models prithvi --datasets eurosat --methods erm dbr bolp groupdro --seeds 42 --gpus 0 --run-id preview --dry-run
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu118
+python -m pip install -r requirements.txt -c constraints-tested.txt
+python -m pip install -e . --no-deps
 ```
 
-The preview lists four Prithvi-EO-2.0 jobs on m-EuroSAT, one per method for seed 42. It does not start training.
-
-To run the code, install the dependencies and the local package in a virtual environment.
+Download the [datasets](docs/datasets.md) and [pretrained weights](docs/weights.md), then edit the variables at the top of `train.sh` or supply them directly:
 
 ```bash
-python -m pip install -r requirements.txt
-python -m pip install -e .
+MODEL=terrafm DATASET=mmearth METHOD=dbr GROUPING=macro6 SEED=42 GPU=0 \
+DATA_ROOT=/path/to/MMEarth20k_balanced \
+PRETRAINED_CHECKPOINT=/path/to/TerraFM-B.pth bash train.sh
 ```
 
-After installation, try a biome lookup using the included m-EuroSAT mapping. The first lookup uses a RESOLVE biome ID and the second uses a sample ID.
+| Variable | Choices |
+|---|---|
+| `MODEL` | `prithvi`, `satmae`, `dofa`, `terrafm` |
+| `DATASET` | `eurosat`, `bigearthnet`, `sa_crop`, `mmearth`, `cloudsen12` |
+| `METHOD` | `erm`, `dbr`, `bolp`, `groupdro` |
+| `GROUPING` | `macro6`; `raw14` for MMEarth and CloudSEN12 |
 
-```python
-from fairrsfm.biomes import get_macro_group, load_biome_mapping
+Each process uses one GPU. Outputs default to `outputs/<dataset>/<grouping>/<model>/<method>/seed_<seed>/train/`; set `OUTPUT_DIR` to choose another directory. Inspect options with `bash train.sh --help`. Add `--dry-run` to print a resolved configuration without starting training.
 
-print(get_macro_group(11))  # Cryospheric and Short-Cycle
-groups = load_biome_mapping("experiments/configs/data_mappings/eurosat_biome_mapping.json")
-print(groups["id_19327"])  # High-Amplitude Phenological
-```
-
-You can also check the evaluation metrics without downloading imagery or model weights.
+### Evaluation
 
 ```bash
-python -m unittest discover -s tests -p "test_metric_contract.py"
+MODE=eval MODEL=terrafm DATASET=mmearth METHOD=dbr GROUPING=macro6 SEED=42 GPU=0 \
+DATA_ROOT=/path/to/MMEarth20k_balanced \
+PRETRAINED_CHECKPOINT=/path/to/TerraFM-B.pth \
+EVAL_CHECKPOINT=/path/to/run/checkpoints/best_val_miou.ckpt \
+OUTPUT_DIR=/path/to/evaluation bash train.sh
 ```
+
+Use the training run's model, method, grouping and head settings. `test_selected.json` reports the best overall-validation checkpoint; `test_selected_worst.json` reports the best worst-group-validation checkpoint. Standalone evaluation writes `test_evaluated.json`. Keep BigEarthNet's `val_results.json` beside `checkpoints/` to restore the checkpoint's validation-fitted thresholds.
 
 ### Data and checkpoints
 
-Before training, check the data, checkpoint and output paths in the selected script. Some scripts default to paths on the original training machine.
+- **Regional datasets:** set `DATA_ROOT` to the GEO-Bench directory containing `classification_v1.0/` and `segmentation_v1.0/`.
+- **MMEarth20K Balanced:** reconstruct the exact subset with [`scripts/prepare_mmearth.py`](scripts/prepare_mmearth.py), using the supplied original MMEarth tile IDs, and set `DATA_ROOT` to that output directory.
+- **CloudSEN12:** set `DATA_ROOT` to the directory containing `geobench_cloudsen12.tortilla`. The supplied biome-stratified split is loaded from `metadata/cloudsen12/`.
+- **All models:** set `PRETRAINED_CHECKPOINT` to the file listed in [pretrained weights](docs/weights.md).
 
-- **Prithvi-EO-2.0 on m-EuroSAT.** Set `GEO_BENCH_DIR` to the directory containing `classification_v1.0/`. Place the pretrained weights at `checkpoints/Prithvi_EO_V2_300M_TL.pt` in the repository root.
-- **MMEarth20K Balanced.** Set `MMEARTH_DATA_DIR` to the directory containing the HDF5 file and the matching `*splits.json`, `*band_stats.json` and `*tile_info.json` files. See the [MMEarth loader](src/fairrsfm/data/mmearth.py).
-- **CloudSEN12.** Install `tacoreader` separately with `python -m pip install tacoreader`. The [CloudSEN12 loader](src/fairrsfm/data/cloudsen12_datamodule.py) requires a `.tortilla` archive, a split JSON file and a biome CSV with `index`, `BIOME_NUM`, `lon` and `lat` columns.
+For new sample coordinates, use [`scripts/lookup_biome.py`](scripts/lookup_biome.py) with the RESOLVE map. See [coordinate preparation](docs/datasets.md#coordinates-to-biomes).
 
 ## Repository Structure
 
 ```text
 FairRSFM/
 |-- README.md
-|-- train.py
+|-- train.sh
+|-- configs/benchmark.json
 |-- pyproject.toml
 |-- requirements.txt
+|-- constraints-tested.txt
 |-- assets/
 |   |-- figures/
 |   |-- model_diagram_final.png
 |   |-- fairrsfm-architecture.png
 |   `-- global-biome-macro-groups.png
 |-- docs/
-|-- experiments/
-|   |-- configs/
-|   |-- scripts/
-|   |   |-- cloudsen12/
-|   |   |-- dofa/
-|   |   |-- prithvi/
-|   |   |-- satmae/
-|   |   `-- terrafm/
-|   |-- run_matrix.py
-|   `-- train.py
+|-- metadata/
+|-- scripts/
 |-- src/fairrsfm/
+|   |-- cli.py
 |   |-- biomes/
 |   |-- data/
 |   |-- evaluation/
 |   |-- methods/
 |   |-- models/
+|   |-- runners/
 |   `-- training/
-`-- tests/
+|-- LICENSE
+`-- THIRD_PARTY.md
 ```
 
 ## Citation
@@ -430,3 +428,5 @@ For the revised manuscript described here, use the following entry.
 We thank the teams behind the datasets, ecological maps and pretrained encoders linked above.
 
 This work was supported by a TCS Research Fellowship (TCS RSP Cycle 18) awarded to Rajeev Ranjan Dwivedi for the period 2024–2028.
+
+Project-owned code is MIT-licensed. Bundled components retain their upstream licenses, including SatMAE's CC BY-NC 4.0 license. See [third-party notices](THIRD_PARTY.md). Datasets and pretrained weights retain their respective terms.

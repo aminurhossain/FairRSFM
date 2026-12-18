@@ -15,11 +15,26 @@ from fairrsfm.methods.task_loss import per_sample_task_loss
 from fairrsfm.methods.bolp import BOLPProjector
 
 
+def configure_numerics():
+    """Use full FP32 matmul/convolution precision in both training runners."""
+    torch.set_float32_matmul_precision("highest")
+    torch.backends.cuda.matmul.allow_tf32 = False
+    torch.backends.cudnn.allow_tf32 = False
+    torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.deterministic = True
+    return {"float32_matmul_precision": "highest", "matmul_tf32": False,
+            "cudnn_tf32": False, "cudnn_benchmark": False, "cudnn_deterministic": True}
+
+
 def dataset_sample_ids(dataset):
     """Read split metadata rather than images, respecting wrappers and subsets."""
     if isinstance(dataset, Subset):
         ids = dataset_sample_ids(dataset.dataset)
         return [ids[int(i)] for i in dataset.indices]
+    if hasattr(dataset, "sample_ids"):
+        return list(map(str, dataset.sample_ids))
+    if all(hasattr(dataset, name) for name in ("indices", "biome_map", "tortilla_path")):
+        return [str(index) for index in dataset.indices]
     if hasattr(dataset, "h5_path") and hasattr(dataset, "indices"):
         import h5py
         with h5py.File(dataset.h5_path, "r") as handle:
@@ -124,9 +139,15 @@ class MethodObjective(nn.Module):
                        "training_groups_sha256": hashlib.sha256("\n".join(f"{k}\0{groups[k]}" for k in sorted(groups)).encode()).hexdigest(),
                        "training_ids_sha256": hashlib.sha256("\n".join(sorted(groups)).encode()).hexdigest()}
         if method == "dbr":
-            self.config.update(epsilon=1e-6, update_every_epochs=1,
-                               feedback="unweighted_group_training_loss",
-                               initialization="inverse_training_group_frequency", clipping=None)
+            self.config.update(epsilon=1e-4, update_every_epochs=1,
+                               protocol="validation_metric_ema_multiplicative_floor_v2",
+                               feedback="validation_miou_gt_present" if task in {"sa_crop", "mmearth", "cloudsen12"}
+                               else "validation_macro_f1_gt_present",
+                               metric_scale="fraction_0_1",
+                               missing_validation_group="retain_ema_multiplier_one",
+                               feedback_mean="currently_observed_known_training_groups",
+                               initialization="inverse_training_group_frequency", weight_floor=1e-8,
+                               clipping="raw_weight_min_before_mean_normalization")
         if method == "groupdro":
             self.config.update(sampling="inverse_group_frequency_with_replacement",
                                update_probabilities="before_weighted_objective",
@@ -150,7 +171,6 @@ class MethodObjective(nn.Module):
         groups = [self.groups[str(sid)] for i, sid in enumerate(sample_ids) if bool(valid[i])]
         losses = losses[valid]
         if self.dbr is not None:
-            self.dbr.observe(losses, groups)
             return (losses * self.dbr.weights_for_groups(groups, losses.device, losses.dtype)).mean()
         if self.dro is not None:
             return self.dro(losses, groups)
@@ -197,23 +217,82 @@ def update_projection_protocol(module, args):
     args.method_protocol = module.method_protocol.config
 
 
+def is_fitting(module):
+    """Validation during fit changes stage; TrainerFn identifies the parent loop."""
+    trainer = getattr(module, "_trainer", None)
+    if trainer is None:
+        try:
+            trainer = getattr(module, "trainer", None)
+        except RuntimeError:  # Lightning module not attached to a Trainer
+            return False
+    if trainer is None or getattr(trainer, "sanity_checking", False):
+        return False
+    fn = getattr(getattr(trainer, "state", None), "fn", None)
+    return getattr(fn, "value", fn) == "fit"
+
+
+def apply_validation_feedback(module, scores, epoch):
+    """Use fresh validation feedback before checkpoint saving, once per epoch.
+
+    Shared reporting and full-split callbacks call this with fraction-valued
+    GT-present scores. The mixin also calls it after older reporting callbacks.
+    Sanity, standalone validation, and standalone testing never update DBR.
+    """
+    objective = getattr(module, "method_protocol", None)
+    dbr = getattr(objective, "dbr", None)
+    if dbr is None:
+        dbr = getattr(module, "reweighter", None)
+    if dbr is None or not is_fitting(module):
+        return False
+    if int(epoch) != int(module.current_epoch):
+        raise ValueError("DBR feedback epoch differs from the current training epoch")
+    if int(dbr.last_update_epoch) == int(epoch):
+        return False
+    dbr.update_from_validation(scores, epoch)
+    module.val_biome_metrics = dict(scores)
+    module._val_biome_metrics_epoch = int(epoch)
+    return True
+
+
 class MethodTrainingMixin:
     """Architecture adapters supply forward; every method shares these steps."""
 
     def on_train_epoch_start(self):
         dbr = self.method_protocol.dbr
-        if dbr is not None and self.current_epoch > 0:
-            if int(dbr.last_update_epoch) < self.current_epoch - 1:
-                dbr.finish_epoch(self.current_epoch - 1)
+        if (dbr is not None and self.current_epoch > 0
+                and int(dbr.last_update_epoch) != self.current_epoch - 1):
+            raise RuntimeError("DBR requires fresh validation feedback from the previous epoch before training")
         hook = getattr(super(), "on_train_epoch_start", None)
         if hook is not None:
             hook()
 
     def on_train_epoch_end(self):
         dbr = self.method_protocol.dbr
-        if dbr is not None and int(dbr.last_update_epoch) < self.current_epoch:
-            dbr.finish_epoch(self.current_epoch)
+        if dbr is not None and int(dbr.last_update_epoch) != self.current_epoch:
+            raise RuntimeError("DBR epoch ended without complete validation feedback")
         hook = getattr(super(), "on_train_epoch_end", None)
+        if hook is not None:
+            hook()
+
+    def on_validation_epoch_start(self):
+        self.val_biome_metrics = {}
+        self._val_biome_metrics_epoch = None
+        hook = getattr(super(), "on_validation_epoch_start", None)
+        if hook is not None:
+            hook()
+
+    def on_validation_epoch_end(self):
+        scores = getattr(self, "val_biome_metrics", {})
+        dbr = self.method_protocol.dbr
+        if (dbr is not None and is_fitting(self) and not scores
+                and int(dbr.last_update_epoch) != self.current_epoch):
+            raise RuntimeError("DBR validation ended without complete validation feedback; checkpoint saving stopped")
+        if scores:
+            # Older callbacks publish fresh scores without an epoch marker.
+            # Clearing at validation start prevents reuse of the previous epoch.
+            epoch = getattr(self, "_val_biome_metrics_epoch", None)
+            apply_validation_feedback(self, scores, self.current_epoch if epoch is None else epoch)
+        hook = getattr(super(), "on_validation_epoch_end", None)
         if hook is not None:
             hook()
 

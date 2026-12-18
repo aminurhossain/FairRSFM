@@ -10,9 +10,7 @@ Reference:
 """
 
 import os
-import sys
 from functools import partial
-from pathlib import Path
 from typing import List, Optional, Tuple, Any
 
 import torch
@@ -351,7 +349,12 @@ class DOFAFeatureExtractor(nn.Module):
         state_dict = ckpt.get("model", ckpt.get("state_dict", ckpt))
 
         missing, unexpected = self.backbone.load_state_dict(state_dict, strict=False)
-        print(f"[DOFA] Pretrained weights loaded successfully (Missing: {len(missing)}, Unexpected: {len(unexpected)}).")
+        required_missing = [key for key in missing if not key.startswith(("fc_norm.", "head."))]
+        if required_missing:
+            raise ValueError(f"DOFA checkpoint lacks encoder tensors: {required_missing}")
+        # Official MAE weights omit the downstream fc_norm (identity affine
+        # initialization: weight=1, bias=0), and include unused decoder tensors.
+        print(f"[DOFA] Pretrained weights loaded (Missing: {len(missing)}, Unexpected: {len(unexpected)}).")
 
     def forward(self, x: torch.Tensor, wavelengths: Optional[List[float]] = None) -> torch.Tensor:
         wl = wavelengths if wavelengths is not None else self.wavelengths
@@ -393,84 +396,6 @@ class DOFAFeatureExtractor(nn.Module):
         else:
             feats = self.backbone.forward_intermediate_features(x, wl, out_indices=out_indices)
         return feats
-
-
-class DOFAClassifier(nn.Module):
-    """
-    Linear Probe / Classifier wrapping DOFA feature extractor.
-    Follows official DOFA protocol:
-      BatchNorm1d(embed_dim, affine=False, eps=1e-6) + Linear(embed_dim, num_classes)
-    """
-    def __init__(
-        self,
-        num_classes: int,
-        model_type: str = "dofa_base_patch16_224",
-        checkpoint_path: Optional[str] = None,
-        wavelengths: Optional[List[float]] = None,
-        freeze_backbone: bool = True,
-    ):
-        super().__init__()
-        self.wavelengths = wavelengths
-        self.encoder = DOFAFeatureExtractor(
-            model_type=model_type,
-            checkpoint_path=checkpoint_path,
-            wavelengths=wavelengths,
-            freeze_backbone=freeze_backbone,
-        )
-        self.head = nn.Sequential(
-            nn.BatchNorm1d(self.encoder.embed_dim, affine=False, eps=1e-6),
-            nn.Linear(self.encoder.embed_dim, num_classes),
-        )
-        init.trunc_normal_(self.head[1].weight, std=0.01)
-        if self.head[1].bias is not None:
-            nn.init.zeros_(self.head[1].bias)
-
-    def forward(self, x: torch.Tensor, wavelengths: Optional[List[float]] = None) -> torch.Tensor:
-        feats = self.encoder(x, wavelengths)
-        logits = self.head(feats)
-        return logits
-
-
-class DOFASegmentationClassifier(nn.Module):
-    """
-    Linear Probe / Segmentation Head wrapping DOFA patch feature extractor.
-    Follows DOFA semantic segmentation protocol:
-      BatchNorm2d(embed_dim, affine=False, eps=1e-6) + Conv2d(embed_dim, num_classes, 1) + Bilinear Interpolation
-    """
-    def __init__(
-        self,
-        num_classes: int,
-        model_type: str = "dofa_base_patch16_224",
-        checkpoint_path: Optional[str] = None,
-        wavelengths: Optional[List[float]] = None,
-        freeze_backbone: bool = True,
-        img_size: int = 224,
-    ):
-        super().__init__()
-        self.wavelengths = wavelengths
-        self.img_size = img_size
-        self.grid_size = img_size // 16
-        self.encoder = DOFAFeatureExtractor(
-            model_type=model_type,
-            checkpoint_path=checkpoint_path,
-            wavelengths=wavelengths,
-            freeze_backbone=freeze_backbone,
-        )
-        self.head = nn.Sequential(
-            nn.BatchNorm2d(self.encoder.embed_dim, affine=False, eps=1e-6),
-            nn.Conv2d(self.encoder.embed_dim, num_classes, kernel_size=1),
-        )
-        init.trunc_normal_(self.head[1].weight, std=0.01)
-        if self.head[1].bias is not None:
-            nn.init.zeros_(self.head[1].bias)
-
-    def forward(self, x: torch.Tensor, wavelengths: Optional[List[float]] = None) -> torch.Tensor:
-        b, c, h, w = x.shape
-        patches = self.encoder.forward_patches(x, wavelengths)  # (B, 196, 768)
-        spatial_feats = patches.permute(0, 2, 1).view(b, self.encoder.embed_dim, self.grid_size, self.grid_size)
-        logits = self.head(spatial_feats)  # (B, num_classes, 14, 14)
-        logits = F.interpolate(logits, size=(h, w), mode="bilinear", align_corners=False)
-        return logits
 
 
 class PPM(nn.Module):

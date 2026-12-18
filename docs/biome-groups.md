@@ -18,6 +18,8 @@ FairRSFM defines **biome bias** as a systematic disparity in downstream RSFM per
 
 For segmentation, the entire patch receives the biome label of its centroid. This keeps the protocol consistent across classification and dense prediction, but it can introduce noise for patches crossing ecological boundaries.
 
+Use the supplied [sample metadata](../metadata/) for the benchmark. For new coordinates, see the [coordinate-to-biome lookup](datasets.md#coordinates-to-biomes). MMEarth's native biome indices are converted to RESOLVE IDs using [`taxonomy.json`](../metadata/taxonomy.json).
+
 ## Fourteen Raw Terrestrial Biomes
 
 | ID | Raw terrestrial biome |
@@ -58,25 +60,19 @@ Directly treating all 14 labels as primary groups can produce unstable estimates
 
 The macro-groups are intended as ecological analysis strata rather than administrative or demographic groups. They capture important environmental variation but do not constitute a complete geographic fairness audit.
 
-## MMEarth20K Group Composition
+## MMEarth20K Balanced Group Composition
 
-| Macro-group | Total | Train (80%) | Validation (10%) | Test (10%) |
+Each raw biome contributes 1,140 training, 144 validation and 144 test tiles. Macro-group sizes reflect the number of raw biomes pooled into each group.
+
+| Macro-group | Total | Train | Validation | Test |
 |---|---:|---:|---:|---:|
-| Aseasonal High-Biomass | 5,600 | 4,480 | 560 | 560 |
-| High-Amplitude Phenological | 5,100 | 4,080 | 510 | 510 |
-| Transitional Herbaceous and Scrub | 3,600 | 2,880 | 360 | 360 |
-| Cryospheric and Short-Cycle | 2,800 | 2,240 | 280 | 280 |
-| Xeric and Mineralogical | 1,700 | 1,360 | 170 | 170 |
-| Hydrologically Modulated | 1,200 | 960 | 120 | 120 |
-| **Total** | **20,000** | **16,000** | **2,000** | **2,000** |
-
-<p align="center">
-  <img src="../assets/macro-group-distribution.png" alt="MMEarth20K group composition by split" width="95%">
-</p>
-
-The distribution figure retains the zero-based plotting indices used by the
-experiment artifact: Groups 0-5 correspond in order to taxonomy IDs 1-6 in the
-table above.
+| Aseasonal High-Biomass | 4,284 | 3,420 | 432 | 432 |
+| High-Amplitude Phenological | 4,284 | 3,420 | 432 | 432 |
+| Transitional Herbaceous and Scrub | 4,284 | 3,420 | 432 | 432 |
+| Cryospheric and Short-Cycle | 2,856 | 2,280 | 288 | 288 |
+| Xeric and Mineralogical | 1,428 | 1,140 | 144 | 144 |
+| Hydrologically Modulated | 2,856 | 2,280 | 288 | 288 |
+| **Total** | **19,992** | **15,960** | **2,016** | **2,016** |
 
 ## Dataset Coverage
 
@@ -84,7 +80,7 @@ Not every downstream dataset covers every macro-group:
 
 - m-EuroSAT and m-BigEarthNet primarily cover the two forest groups and Transitional Herbaceous and Scrub.
 - m-SA-Crop-Type covers Transitional Herbaceous and Scrub plus Xeric and Mineralogical.
-- MMEarth20K covers all six macro-groups.
+- MMEarth20K Balanced and CloudSEN12 cover all six macro-groups and support separate `raw14` experiments.
 
 All worst-group and disparity metrics are computed over the active matched groups present in the relevant dataset split.
 
@@ -98,6 +94,7 @@ All worst-group and disparity metrics are computed over the active matched group
 
 ## Related Documentation
 
-- [Benchmark protocol](benchmark.md)
+- [Training protocol](protocol.md)
+- [Dataset preparation](datasets.md)
 - [Methods and evaluation metrics](methods.md)
-- [Complete experimental results](results.md)
+- [Paper results](../README.md#headline-results)

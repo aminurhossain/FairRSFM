@@ -244,7 +244,8 @@ class PrithviFinalLayerBOLP(nn.Module):
     def forward_with_bolp(self, model, images, tile_ids=None, tile_info=None):
         tile_ids = tile_ids if tile_ids is not None else [None] * len(images)
         tile_info = tile_info or {}
-        dev = next(model.parameters()).device
+        parameter = next(model.parameters(), None)
+        dev = parameter.device if parameter is not None else images.device
         if images.device != dev:
             images = images.to(dev, non_blocking=True)
         def hook(module, args, output):

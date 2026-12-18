@@ -1,0 +1,131 @@
+{
+  "aster": {
+    "shape": [
+      19992,
+      2,
+      128,
+      128
+    ],
+    "dtype": "int16"
+  },
+  "biome": {
+    "shape": [
+      19992,
+      14
+    ],
+    "dtype": "uint8"
+  },
+  "canopy_height_eth": {
+    "shape": [
+      19992,
+      2,
+      128,
+      128
+    ],
+    "dtype": "int8"
+  },
+  "dynamic_world": {
+    "shape": [
+      19992,
+      1,
+      128,
+      128
+    ],
+    "dtype": "uint8"
+  },
+  "eco_region": {
+    "shape": [
+      19992,
+      846
+    ],
+    "dtype": "uint16"
+  },
+  "era5": {
+    "shape": [
+      19992,
+      12
+    ],
+    "dtype": "float32"
+  },
+  "esa_worldcover": {
+    "shape": [
+      19992,
+      1,
+      128,
+      128
+    ],
+    "dtype": "uint8"
+  },
+  "lat": {
+    "shape": [
+      19992,
+      2
+    ],
+    "dtype": "float32"
+  },
+  "lon": {
+    "shape": [
+      19992,
+      2
+    ],
+    "dtype": "float32"
+  },
+  "metadata": {
+    "shape": [
+      19992
+    ],
+    "dtype": "[('tile_id', 'S100'), ('S2_type', 'S10')]"
+  },
+  "month": {
+    "shape": [
+      19992,
+      2
+    ],
+    "dtype": "float32"
+  },
+  "sentinel1": {
+    "shape": [
+      19992,
+      8,
+      128,
+      128
+    ],
+    "dtype": "float32"
+  },
+  "sentinel2": {
+    "shape": [
+      19992,
+      13,
+      128,
+      128
+    ],
+    "dtype": "uint16"
+  },
+  "sentinel2_cloudmask": {
+    "shape": [
+      19992,
+      1,
+      128,
+      128
+    ],
+    "dtype": "uint16"
+  },
+  "sentinel2_cloudprod": {
+    "shape": [
+      19992,
+      1,
+      128,
+      128
+    ],
+    "dtype": "uint16"
+  },
+  "sentinel2_scl": {
+    "shape": [
+      19992,
+      1,
+      128,
+      128
+    ],
+    "dtype": "uint8"
+  }
+}

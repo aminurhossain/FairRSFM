@@ -6,155 +6,14 @@ handling input channel adaptation, weight loading, and feature extraction
 for downstream classification (EuroSAT, BigEarthNet, So2Sat) and segmentation.
 """
 
-import sys
-import os
 from pathlib import Path
 from typing import Optional
 import torch
 import torch.nn as nn
 
-# Locate upstream SatMAE modules relative to this file
+# Vendored model definitions are package-relative; no global sys.path mutation.
+from .upstream.SatMAE import models_vit_group_channels
 UPSTREAM_SATMAE_DIR = Path(__file__).resolve().parent / "upstream" / "SatMAE"
-if str(UPSTREAM_SATMAE_DIR) not in sys.path and UPSTREAM_SATMAE_DIR.is_dir():
-    sys.path.insert(0, str(UPSTREAM_SATMAE_DIR))
-
-try:
-    import models_vit_group_channels
-    import models_vit
-except ImportError:
-    models_vit_group_channels = None
-    models_vit = None
-
-
-class SatMAEFeatureExtractor(nn.Module):
-    """
-    SatMAE Backbone Feature Extractor.
-    Extracts high-level feature representations from satellite imagery using pre-trained SatMAE weights.
-    """
-    def __init__(
-        self,
-        model_type: str = "vit_base_patch16",
-        multispectral: bool = True,
-        in_chans: int = 10,
-        patch_size: int = 16,
-        checkpoint_path: Optional[str] = None,
-        img_size: int = 96,
-        freeze_backbone: bool = True
-    ):
-        super().__init__()
-        if models_vit_group_channels is None and multispectral:
-            raise ImportError(
-                f"SatMAE group channels module not found at {UPSTREAM_SATMAE_DIR}. "
-                "Ensure upstream/SatMAE is populated."
-            )
-
-        self.model_type = model_type
-        self.multispectral = multispectral
-        self.in_chans = in_chans
-        self.patch_size = patch_size
-        self.freeze_backbone = freeze_backbone
-
-        if multispectral:
-            # SatMAE multi-spectral uses 10 bands grouped into 3 spectral sets:
-            # Group 0: (0, 1, 2, 6) -> e.g. B2, B3, B4, B8
-            # Group 1: (3, 4, 5, 7) -> e.g. B5, B6, B7, B8A
-            # Group 2: (8, 9)       -> e.g. B11, B12
-            channel_groups = ((0, 1, 2, 6), (3, 4, 5, 7), (8, 9))
-            if hasattr(models_vit_group_channels, model_type):
-                fn = getattr(models_vit_group_channels, model_type)
-                self.backbone = fn(
-                    img_size=img_size,
-                    patch_size=patch_size,
-                    in_chans=in_chans,
-                    channel_groups=channel_groups,
-                    global_pool=True
-                )
-            else:
-                raise ValueError(f"Unknown model_type '{model_type}' in models_vit_group_channels")
-        else:
-            if hasattr(models_vit, model_type):
-                fn = getattr(models_vit, model_type)
-                self.backbone = fn(
-                    img_size=img_size,
-                    patch_size=patch_size,
-                    in_chans=in_chans,
-                    global_pool=True
-                )
-            else:
-                raise ValueError(f"Unknown model_type '{model_type}' in models_vit")
-
-        self.embed_dim = self.backbone.embed_dim
-
-        # Load weights if checkpoint is provided
-        if checkpoint_path and os.path.exists(checkpoint_path):
-            self.load_pretrained_weights(checkpoint_path)
-        elif checkpoint_path:
-            print(f"[SatMAE] Warning: Checkpoint path '{checkpoint_path}' does not exist. Initializing with random weights.")
-
-        # Freeze backbone parameters if requested
-        if freeze_backbone:
-            for param in self.backbone.parameters():
-                param.requires_grad = False
-            self.backbone.eval()
-
-    def load_pretrained_weights(self, checkpoint_path: str):
-        print(f"[SatMAE] Loading pretrained weights from {checkpoint_path}...")
-        ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
-        state_dict = ckpt.get("model", ckpt.get("state_dict", ckpt))
-        
-        model_dict = self.backbone.state_dict()
-        filtered_dict = {k: v for k, v in state_dict.items() if k in model_dict and v.shape == model_dict[k].shape}
-        
-        missing, unexpected = self.backbone.load_state_dict(filtered_dict, strict=False)
-        print(f"[SatMAE] Loaded {len(filtered_dict)}/{len(model_dict)} layers successfully.")
-        if missing:
-            print(f"[SatMAE] Missing keys: {len(missing)}")
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """
-        Input: Tensor of shape (B, C, H, W)
-        Output: Feature tensor of shape (B, embed_dim)
-        """
-        if self.freeze_backbone:
-            self.backbone.eval()
-            with torch.no_grad():
-                feats = self.backbone.forward_features(x)
-        else:
-            feats = self.backbone.forward_features(x)
-        return feats
-
-
-class SatMAEClassifier(nn.Module):
-    """
-    Linear Probe / Classifier wrapping SatMAE feature extractor.
-    """
-    def __init__(
-        self,
-        num_classes: int,
-        model_type: str = "vit_base_patch16",
-        multispectral: bool = True,
-        in_chans: int = 10,
-        patch_size: int = 16,
-        checkpoint_path: Optional[str] = None,
-        img_size: int = 96,
-        freeze_backbone: bool = True
-    ):
-        super().__init__()
-        self.encoder = SatMAEFeatureExtractor(
-            model_type=model_type,
-            multispectral=multispectral,
-            in_chans=in_chans,
-            patch_size=patch_size,
-            checkpoint_path=checkpoint_path,
-            img_size=img_size,
-            freeze_backbone=freeze_backbone
-        )
-        self.head = nn.Linear(self.encoder.embed_dim, num_classes)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        feats = self.encoder(x)
-        logits = self.head(feats)
-        return logits
 
 
 class SatMAEUperNetSegmentationClassifier(nn.Module):
@@ -171,16 +30,39 @@ class SatMAEUperNetSegmentationClassifier(nn.Module):
         fpn_dim: int = 512,
         out_indices: Optional[list] = None,
         img_size: int = 224,
-        patch_size: int = 16,
+        patch_size: Optional[int] = None,
     ):
         super().__init__()
         self.num_classes = num_classes
         self.out_indices = out_indices if out_indices is not None else [2, 5, 8, 11]
         self.freeze_backbone = freeze_backbone
-        self.patch_size = patch_size
-        self.grid_size = img_size // patch_size
         self.G = 3
         self.channel_groups = ((0, 1, 2, 6), (3, 4, 5, 7), (8, 9))
+
+        pretrained_state = None
+        if checkpoint_path:
+            if not Path(checkpoint_path).is_file():
+                raise FileNotFoundError(checkpoint_path)
+            checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+            pretrained_state = checkpoint.get("model", checkpoint.get("state_dict", checkpoint))
+            kernels = [pretrained_state[f"patch_embed.{i}.proj.weight"] for i in range(self.G)]
+            kernel_sizes = {tuple(kernel.shape[-2:]) for kernel in kernels}
+            if len(kernel_sizes) != 1:
+                raise ValueError(f"Inconsistent SatMAE pretrained patch kernels: {kernel_sizes}")
+            pretrained_patch = kernels[0].shape[-1]
+            if kernels[0].shape[-2] != pretrained_patch:
+                raise ValueError("SatMAE requires square pretrained patch kernels")
+            if patch_size is not None and patch_size != pretrained_patch:
+                raise ValueError(
+                    f"SatMAE checkpoint uses patch_size={pretrained_patch}, requested {patch_size}. "
+                    "Refusing to freeze randomly initialized input embeddings."
+                )
+            patch_size = pretrained_patch
+        patch_size = 16 if patch_size is None else int(patch_size)
+        if img_size % patch_size:
+            raise ValueError("SatMAE image size must be divisible by its pretrained patch size")
+        self.patch_size = patch_size
+        self.grid_size = img_size // patch_size
 
         if models_vit_group_channels is None:
             raise ImportError(
@@ -198,8 +80,8 @@ class SatMAEUperNetSegmentationClassifier(nn.Module):
         )
         self.embed_dim = self.backbone.embed_dim
 
-        if checkpoint_path and Path(checkpoint_path).exists():
-            self.load_pretrained_weights(checkpoint_path)
+        if pretrained_state is not None:
+            self.load_pretrained_weights(checkpoint_path, state_dict=pretrained_state)
 
         if freeze_backbone:
             for p in self.backbone.parameters():
@@ -215,15 +97,45 @@ class SatMAEUperNetSegmentationClassifier(nn.Module):
             dropout_ratio=0.1,
         )
 
-    def load_pretrained_weights(self, ckpt_path: str):
+    def load_pretrained_weights(self, ckpt_path: str, state_dict=None):
         print(f"[SatMAE] Loading pretrained weights from {ckpt_path}...")
-        ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
-        state_dict = ckpt.get("model", ckpt.get("state_dict", ckpt))
+        if state_dict is None:
+            ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+            state_dict = ckpt.get("model", ckpt.get("state_dict", ckpt))
+        state_dict = dict(state_dict)
 
         model_dict = self.backbone.state_dict()
+        # Preserve the pretrained spatial positions when adapting the 96-pixel
+        # pretraining grid to the benchmark's 224-pixel inputs. Patch kernels
+        # themselves are loaded exactly, never resized or silently discarded.
+        pos = state_dict["pos_embed"]
+        target_pos = model_dict["pos_embed"]
+        if pos.shape != target_pos.shape:
+            old_grid = int((pos.shape[1] - 1) ** 0.5)
+            if old_grid ** 2 != pos.shape[1] - 1 or pos.shape[-1] != target_pos.shape[-1]:
+                raise ValueError(f"Unsupported SatMAE positional embedding shape {tuple(pos.shape)}")
+            grid = pos[:, 1:].reshape(1, old_grid, old_grid, pos.shape[-1]).permute(0, 3, 1, 2)
+            grid = torch.nn.functional.interpolate(
+                grid, size=(self.grid_size, self.grid_size), mode="bicubic", align_corners=False
+            )
+            state_dict["pos_embed"] = torch.cat(
+                [pos[:, :1], grid.flatten(2).transpose(1, 2)], dim=1
+            )
+
+        # The MAE checkpoint has no channel component for its CLS position.
+        # The downstream architecture defines it as zero; it is not random.
+        if "channel_cls_embed" not in state_dict:
+            state_dict["channel_cls_embed"] = torch.zeros_like(model_dict["channel_cls_embed"])
+        required = {k for k in model_dict if not k.startswith("head.")}
+        incompatible = sorted(k for k in required
+                              if k not in state_dict or state_dict[k].shape != model_dict[k].shape)
+        if incompatible:
+            raise ValueError(f"SatMAE pretrained encoder tensors missing or incompatible: {incompatible}")
         filtered_dict = {k: v for k, v in state_dict.items() if k in model_dict and v.shape == model_dict[k].shape}
         missing, unexpected = self.backbone.load_state_dict(filtered_dict, strict=False)
-        print(f"[SatMAE] Loaded {len(filtered_dict)}/{len(model_dict)} layers successfully into backbone.")
+        if set(missing) - {"head.weight", "head.bias"} or unexpected:
+            raise ValueError(f"Incomplete SatMAE encoder load: missing={missing}, unexpected={unexpected}")
+        print(f"[SatMAE] Loaded all encoder tensors; patch_size={self.patch_size}, grid={self.grid_size}x{self.grid_size}.")
 
     def forward_intermediates(self, x: torch.Tensor) -> list:
         b, c, h, w = x.shape

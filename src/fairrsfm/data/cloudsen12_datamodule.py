@@ -10,10 +10,17 @@ from __future__ import annotations
 import os
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Sequence, Optional, Dict, Any, List
 
 import numpy as np
 import pandas as pd
+# Set PROJ environment variables for rasterio / pyproj compatibility
+import pyproj.datadir
+proj_dir = pyproj.datadir.get_data_dir()
+os.environ["PROJ_DATA"] = proj_dir
+os.environ["PROJ_LIB"] = proj_dir
+
 import rasterio
 import torch
 import torch.nn.functional as F
@@ -21,15 +28,9 @@ from torch.utils.data import Dataset, DataLoader
 from lightning.pytorch import LightningDataModule
 import tacoreader
 
-# Set PROJ environment variables for rasterio / pyproj compatibility
-import pyproj.datadir
-proj_dir = pyproj.datadir.get_data_dir()
-os.environ["PROJ_DATA"] = proj_dir
-os.environ["PROJ_LIB"] = proj_dir
-
-DEFAULT_CLOUDSEN12_TORTILLA = "/data1/aminur/dataset/geobench2/cloudsen12/geobench_cloudsen12.tortilla"
-DEFAULT_SPLITS_JSON = "/data1/aminur/dataset/geobench2/cloudsen12/cloudsen12_stratified_14biomes_splits.json"
-DEFAULT_BIOMES_CSV = "/data1/aminur/om/prithvi/FairRSFM_repo/scripts/cloudsen12_samples_with_biomes.csv"
+DEFAULT_CLOUDSEN12_TORTILLA = "data/cloudsen12/geobench_cloudsen12.tortilla"
+DEFAULT_SPLITS_JSON = "metadata/cloudsen12/cloudsen12_stratified_14biomes_splits.json"
+DEFAULT_BIOMES_CSV = "metadata/cloudsen12/cloudsen12_samples_with_biomes.csv"
 
 CLOUDSEN12_CLASSES = [
     "clear",          # 0
@@ -40,24 +41,36 @@ CLOUDSEN12_CLASSES = [
 NUM_CLASSES = len(CLOUDSEN12_CLASSES)
 
 RESOLVE_BIOME_NAMES = {
-    1: "Tropical & Subtropical Moist Broadleaf Forests",
-    2: "Tropical & Subtropical Dry Broadleaf Forests",
-    3: "Tropical & Subtropical Coniferous Forests",
-    4: "Temperate Broadleaf & Mixed Forests",
-    5: "Temperate Conifer Forests",
-    6: "Boreal Forests/Taiga",
-    7: "Tropical & Subtropical Grasslands, Savannas & Shrublands",
-    8: "Temperate Grasslands, Savannas & Shrublands",
-    9: "Flooded Grasslands & Savannas",
-    10: "Montane Grasslands & Shrublands",
+    1: "Tropical and Subtropical Moist Broadleaf Forests",
+    2: "Tropical and Subtropical Dry Broadleaf Forests",
+    3: "Tropical and Subtropical Coniferous Forests",
+    4: "Temperate Broadleaf and Mixed Forests",
+    5: "Temperate Coniferous Forests",
+    6: "Boreal forests/Taiga",
+    7: "Tropical and Subtropical Grasslands, Savannas",
+    8: "Temperate Grasslands, Savannas, and Shrublands",
+    9: "Flooded Grasslands and Savannas",
+    10: "Montane Grasslands and Shrublands",
     11: "Tundra",
-    12: "Mediterranean Forests, Woodlands & Scrub",
-    13: "Deserts & Xeric Shrublands",
-    14: "Mangroves"
+    12: "Mediterranean Forests, Woodlands, and Scrub",
+    13: "Deserts and Xeric Shrublands",
+    14: "Mangroves",
 }
 
 # S2 12-band order in CloudSEN12
 S2_12_BANDS = ["B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08", "B8A", "B09", "B11", "B12"]
+
+# Exact per-band statistics across all 3,849 CloudSEN12 train tiles (1,008,992,256 px)
+CLOUDSEN12_S2_12BAND_MEAN = [
+    1976.7223, 2014.5778, 2147.2872, 2185.4459,
+    2524.8369, 3032.9248, 3209.4047, 3265.2190,
+    3315.0178, 4009.0176, 2438.0974, 1897.5731,
+]
+CLOUDSEN12_S2_12BAND_STD = [
+    2716.7913, 2658.0756, 2503.9284, 2503.7457,
+    2483.6240, 2236.5931, 2152.1152, 2183.3990,
+    2080.9815, 3169.5861, 1600.8408, 1472.6267,
+]
 
 
 class CloudSEN12SegmentationDataset(Dataset):
@@ -74,11 +87,15 @@ class CloudSEN12SegmentationDataset(Dataset):
         image_size: int = 224,
         selected_bands: Optional[Sequence[str]] = None,
         band_indices: Optional[Sequence[int]] = None,
+        normalize: bool = False,
+        mean: Optional[Sequence[float]] = None,
+        std: Optional[Sequence[float]] = None,
     ):
         super().__init__()
         self.tortilla_path = tortilla_path
         self.split = split
         self.image_size = image_size
+        self.normalize = normalize
 
         if not os.path.exists(tortilla_path):
             raise FileNotFoundError(f"CloudSEN12 tortilla not found: {tortilla_path}")
@@ -96,6 +113,9 @@ class CloudSEN12SegmentationDataset(Dataset):
         self.indices = splits_data[split]
 
         biomes_df = pd.read_csv(biomes_csv)
+        self.id_map = dict(zip(biomes_df["index"], biomes_df["sample_id"].astype(str)))
+        self.sample_ids = [self.id_map[index] for index in self.indices]
+        self.active_partition = SimpleNamespace(partition_dict={split: self.sample_ids})
         self.biome_map = dict(zip(biomes_df["index"], biomes_df["BIOME_NUM"]))
         self.lon_map = dict(zip(biomes_df["index"], biomes_df["lon"]))
         self.lat_map = dict(zip(biomes_df["index"], biomes_df["lat"]))
@@ -112,6 +132,20 @@ class CloudSEN12SegmentationDataset(Dataset):
         else:
             self.selected_bands = list(S2_12_BANDS)
             self.band_indices = list(range(len(S2_12_BANDS)))
+
+        if self.normalize:
+            full_mean = np.asarray(mean if mean is not None else CLOUDSEN12_S2_12BAND_MEAN, dtype=np.float32)
+            full_std = np.asarray(std if std is not None else CLOUDSEN12_S2_12BAND_STD, dtype=np.float32)
+            if len(full_mean) == len(self.band_indices) and len(full_std) == len(self.band_indices):
+                band_mean, band_std = full_mean, full_std
+            else:
+                band_mean = full_mean[self.band_indices]
+                band_std = full_std[self.band_indices]
+            self.mean = torch.from_numpy(band_mean)[:, None, None]
+            self.std = torch.from_numpy(np.maximum(band_std, 1e-6))[:, None, None]
+        else:
+            self.mean = None
+            self.std = None
 
     def __len__(self) -> int:
         return len(self.indices)
@@ -154,10 +188,13 @@ class CloudSEN12SegmentationDataset(Dataset):
                 mode="nearest"
             ).squeeze(0).squeeze(0).long()
 
+        if self.normalize and self.mean is not None and self.std is not None:
+            img_t = (img_t - self.mean) / self.std
+
         # Retrieve biome and coordinates
-        biome_num = int(self.biome_map.get(global_idx, 1))
+        biome_num = int(self.biome_map.get(global_idx, 0))
         # Ensure 0-indexed group id: 0 to 13
-        group_id = max(0, min(13, biome_num - 1))
+        group_id = biome_num - 1 if 1 <= biome_num <= 14 else -1
 
         return {
             "image": img_t,
@@ -166,7 +203,9 @@ class CloudSEN12SegmentationDataset(Dataset):
             "biome_num": torch.tensor(biome_num, dtype=torch.long),
             "lon": torch.tensor(float(self.lon_map.get(global_idx, 0.0)), dtype=torch.float32),
             "lat": torch.tensor(float(self.lat_map.get(global_idx, 0.0)), dtype=torch.float32),
-            "sample_id": global_idx,
+            "source_row_index": global_idx,
+            "sample_id": self.id_map[global_idx],
+            "filename": self.id_map[global_idx],
         }
 
 
@@ -185,6 +224,9 @@ class CloudSEN12SegmentationDataModule(LightningDataModule):
         selected_bands: Optional[Sequence[str]] = None,
         band_indices: Optional[Sequence[int]] = None,
         pin_memory: bool = True,
+        normalize: bool = False,
+        mean: Optional[Sequence[float]] = None,
+        std: Optional[Sequence[float]] = None,
     ):
         super().__init__()
         self.tortilla_path = tortilla_path
@@ -196,6 +238,9 @@ class CloudSEN12SegmentationDataModule(LightningDataModule):
         self.selected_bands = selected_bands
         self.band_indices = band_indices
         self.pin_memory = pin_memory
+        self.normalize = normalize
+        self.mean = mean
+        self.std = std
 
         self.train_dataset = None
         self.val_dataset = None
@@ -211,6 +256,9 @@ class CloudSEN12SegmentationDataModule(LightningDataModule):
                 image_size=self.image_size,
                 selected_bands=self.selected_bands,
                 band_indices=self.band_indices,
+                normalize=self.normalize,
+                mean=self.mean,
+                std=self.std,
             )
             self.val_dataset = CloudSEN12SegmentationDataset(
                 tortilla_path=self.tortilla_path,
@@ -220,6 +268,9 @@ class CloudSEN12SegmentationDataModule(LightningDataModule):
                 image_size=self.image_size,
                 selected_bands=self.selected_bands,
                 band_indices=self.band_indices,
+                normalize=self.normalize,
+                mean=self.mean,
+                std=self.std,
             )
         if stage in (None, "test", "predict"):
             self.test_dataset = CloudSEN12SegmentationDataset(
@@ -230,6 +281,9 @@ class CloudSEN12SegmentationDataModule(LightningDataModule):
                 image_size=self.image_size,
                 selected_bands=self.selected_bands,
                 band_indices=self.band_indices,
+                normalize=self.normalize,
+                mean=self.mean,
+                std=self.std,
             )
 
     def train_dataloader(self) -> DataLoader:

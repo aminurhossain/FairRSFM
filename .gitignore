@@ -1,109 +1,58 @@
-# Python bytecode and caches
+# Python environments, caches, and build products
 __pycache__/
 *.py[cod]
-*$py.class
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-.ipynb_checkpoints/
-
-# Environments and packaging
-.env
+.tox/
+.nox/
+*.egg-info/
 .venv/
-env/
-venv/
-ENV/
+/venv/
 build/
 dist/
-*.egg-info/
 
-# Coverage and testing
+# Local checks and generated reports
+/tests/
+/validation/
+/checks/
+/diagnostics/
+/reports/
+/docs/validation.md
 .coverage
 .coverage.*
+coverage.xml
 htmlcov/
 
-# IDEs and OS metadata
-.idea/
-.vscode/
-.DS_Store
-Thumbs.db
-*.swp
-*.swo
-
-# Experiment outputs, logs, and WandB
-scratch/
-DOFA/
-runs/
-runs_mmearth/
-logs/
-outputs/
-lightning_logs/
-wandb/
-*.log
-slurm-*.out
-*.out
-
-# Internal smoke-test scripts & local check results
-BENCHMARK_RESULTS.md
-launch_benchmark_tmux.sh
-launch_eurosat_sacrop.sh
-experiments/launch_benchmark_tmux.sh
-experiments/run_tmux_worker.sh
-experiments/run_48_benchmarks.py
-experiments/refresh_summary.py
-launch_retry_failed_tmux.sh
-
-# Model weights and checkpoints (host on Hugging Face / Zenodo)
-/checkpoints/
-*.pt
-*.pth
-*.ckpt
-*.bin
-*.safetensors
-*.onnx
-
-# Datasets, large rasters, and binary caches
+# Downloaded data, weights, and training outputs
 /data/
-/datasets/
-/Geobench/
-/MMearth20k/
+/weights/
+/checkpoints/
+/outputs/
+/runs/
+/results/
+/logs/
+/lightning_logs/
+/wandb/
+*.ckpt
+*.pth
+*.pt
 *.h5
 *.hdf5
-*.tif
-*.tiff
-*.tar
-*.tar.gz
-*.zip
+*.tortilla
+*.log
+events.out.tfevents.*
 
-# Paper drafts, internal review notes, doubts, and supervisor audit reports
-/paper/
-*.pdf
-*REPORT*.md
-*AUDIT*.md
-*audit*.md
-*Doubt*.md
-*doubts*.md
-*Roadmap*.md
-DAILY_TRAINING_MONITOR.md
-
-# Experiment checkpoint directories, local model weights, and temp dirs
-/Final_*/
-/models/
-/temp/
-/test_temp_verify/
-/scripts/
-/configs/
-
-# Local batch runners and machine-specific queue scripts
-/run_*.sh
-/run_*.py
-
-# Credentials, secrets, and auth
-*.pem
-*.key
-*.token
-.env*
-!*.env.example
-credentials.json
-client_secret*.json
-
+# Local configuration and editor files
+local.env
+.env
+.env.*
+!.env.example
+/.vscode/
+/.idea/
+.ipynb_checkpoints/
+.DS_Store
+*.tmp
+*.swp
+*.swo
+*~

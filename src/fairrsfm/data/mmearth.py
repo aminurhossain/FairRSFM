@@ -12,16 +12,10 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from lightning.pytorch import LightningDataModule
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import DataLoader, Dataset, Subset
 
 
-import os
-
-_local_mmearth = Path("/data1/aminur/om/MMearth20k/hardcoded")
-DEFAULT_DATA_ROOT = os.environ.get(
-    "MMEARTH_DATA_DIR",
-    str(_local_mmearth) if _local_mmearth.is_dir() else "./data/mmearth"
-)
+DEFAULT_DATA_ROOT = "data/mmearth"
 
 SENTINEL2_BANDS = [
     "B1",
@@ -68,26 +62,12 @@ DYNAMIC_WORLD_CLASSES = [
 
 
 def find_one(root: Path, pattern: str) -> Path:
+    """Resolve exactly one file inside the explicitly supplied directory."""
     root = Path(root)
-    if root.is_dir():
-        matches = sorted(root.glob(pattern))
-        if len(matches) == 1:
-            return matches[0]
-
-    # Fallback search candidates if root does not contain the file
-    candidates = [
-        Path(os.environ.get("MMEARTH_DATA_DIR", "")),
-        Path("/data1/aminur/om/MMearth20k/hardcoded"),
-        Path("/data1/aminur/om/MMearth20k"),
-        Path("./data/mmearth"),
-    ]
-    for cand in candidates:
-        if cand.is_dir():
-            matches = sorted(cand.glob(pattern))
-            if len(matches) == 1:
-                return matches[0]
-
-    raise FileNotFoundError(f"Expected one {pattern!r} in {root} (or fallbacks), found 0.")
+    matches = sorted(root.glob(pattern)) if root.is_dir() else []
+    if len(matches) != 1:
+        raise FileNotFoundError(f"Expected one {pattern!r} in {root}, found {len(matches)}")
+    return matches[0]
 
 
 def validate_indices(name: str, indices: Sequence[int], num_rows: int) -> list[int]:
@@ -101,6 +81,28 @@ def validate_indices(name: str, indices: Sequence[int], num_rows: int) -> list[i
     return normalized
 
 
+def _sentinel2_product_level(value: bytes | str) -> str:
+    level = value.decode("utf-8") if isinstance(value, bytes) else str(value)
+    if level not in ("l1c", "l2a"):
+        raise ValueError(f"Unknown MMEarth S2_type {level!r}; expected 'l1c' or 'l2a'.")
+    return level
+
+
+def load_sentinel2_product_levels(h5_path: str | Path) -> dict[str, str]:
+    """Read per-tile product levels without loading imagery or guessing a stem."""
+    with h5py.File(h5_path, "r") as h5:
+        metadata = h5["metadata"][:]
+    levels = {}
+    for row in metadata:
+        value = row["tile_id"]
+        tile_id = value.decode("utf-8") if isinstance(value, bytes) else str(value)
+        level = _sentinel2_product_level(row["S2_type"])
+        if tile_id in levels and levels[tile_id] != level:
+            raise ValueError(f"Conflicting Sentinel-2 product levels for tile {tile_id!r}.")
+        levels[tile_id] = level
+    return levels
+
+
 class MMEarthDynamicWorldSegmentationDataset(Dataset):
     """MMEarth Sentinel-2 to Dynamic World semantic segmentation dataset."""
 
@@ -112,21 +114,20 @@ class MMEarthDynamicWorldSegmentationDataset(Dataset):
         image_size: int | None = None,
         normalize: bool = True,
         indices: Sequence[int] | None = None,
+        metadata_root: str | Path | None = None,
+        splits_json: str | Path | None = None,
+        band_stats_json: str | Path | None = None,
+        tile_info_json: str | Path | None = None,
     ) -> None:
-        data_root_path = Path(data_root) if data_root else Path(".")
-        if not data_root_path.is_dir():
-            if os.environ.get("MMEARTH_DATA_DIR") and Path(os.environ["MMEARTH_DATA_DIR"]).is_dir():
-                data_root_path = Path(os.environ["MMEARTH_DATA_DIR"])
-            elif Path("/data1/aminur/om/MMearth20k/hardcoded").is_dir():
-                data_root_path = Path("/data1/aminur/om/MMearth20k/hardcoded")
-        self.data_root = data_root_path
+        self.data_root = Path(data_root)
+        metadata_root = Path(metadata_root) if metadata_root is not None else self.data_root
         fixed_matches = sorted(self.data_root.glob("*fixed.h5"))
         if len(fixed_matches) == 1:
             self.h5_path = fixed_matches[0]
         else:
             self.h5_path = find_one(self.data_root, "*.h5")
-        self.splits_path = find_one(self.data_root, "*splits.json")
-        self.band_stats_path = find_one(self.data_root, "*band_stats.json")
+        self.splits_path = Path(splits_json) if splits_json else find_one(metadata_root, "*balanced_splits.json")
+        self.band_stats_path = Path(band_stats_json) if band_stats_json else find_one(metadata_root, "*band_stats.json")
 
         self.splits = json.loads(self.splits_path.read_text(encoding="utf-8"))
         if indices is None:
@@ -144,7 +145,8 @@ class MMEarthDynamicWorldSegmentationDataset(Dataset):
         self.image_size = image_size
         self.normalize = normalize
         self.band_stats = json.loads(self.band_stats_path.read_text(encoding="utf-8"))
-        self.tile_info = json.loads(find_one(self.data_root, "*tile_info.json").read_text(encoding="utf-8"))
+        self.tile_info_path = Path(tile_info_json) if tile_info_json else find_one(metadata_root, "*tile_info.json")
+        self.tile_info = json.loads(self.tile_info_path.read_text(encoding="utf-8"))
         self._h5: h5py.File | None = None
 
     def __len__(self) -> int:
@@ -161,7 +163,7 @@ class MMEarthDynamicWorldSegmentationDataset(Dataset):
 
         metadata = h5["metadata"][row_index]
         tile_id = metadata["tile_id"].decode("utf-8")
-        s2_type = metadata["S2_type"].decode("utf-8")
+        s2_type = _sentinel2_product_level(metadata["S2_type"])
         tile_info = self.tile_info[tile_id]
 
         image = np.asarray(h5["sentinel2"][row_index], dtype=np.float32)[self.band_indices]
@@ -198,6 +200,7 @@ class MMEarthDynamicWorldSegmentationDataset(Dataset):
             "temporal_coords": self._temporal_coords(tile_info["S2_DATE"]),
             "location_coords": torch.tensor([tile_info["lat"], tile_info["lon"]], dtype=torch.float32),
             "filename": tile_id,
+            "s2_type": s2_type,
         }
 
     @staticmethod
@@ -220,11 +223,10 @@ class MMEarthDynamicWorldSegmentationDataModule(LightningDataModule):
         num_workers: int = 0,
         image_size: int | None = None,
         normalize: bool = True,
-        fallback_val_fraction: float = 0.1,
-        fallback_test_fraction: float = 0.0,
-        seed: int = 0,
-        train_samples: int | None = None,
-        **_: Any,
+        metadata_root: str | Path | None = None,
+        splits_json: str | Path | None = None,
+        band_stats_json: str | Path | None = None,
+        tile_info_json: str | Path | None = None,
     ) -> None:
         super().__init__()
         self.data_root = data_root
@@ -233,10 +235,10 @@ class MMEarthDynamicWorldSegmentationDataModule(LightningDataModule):
         self.num_workers = num_workers
         self.image_size = image_size
         self.normalize = normalize
-        self.fallback_val_fraction = fallback_val_fraction
-        self.fallback_test_fraction = fallback_test_fraction
-        self.seed = seed
-        self.train_samples = train_samples
+        self.metadata_root = Path(metadata_root) if metadata_root is not None else Path(data_root)
+        self.splits_json = splits_json
+        self.band_stats_json = band_stats_json
+        self.tile_info_json = tile_info_json
         self._split_indices: dict[str, list[int]] | None = None
         self.train_dataset: MMEarthDynamicWorldSegmentationDataset | None = None
         self.val_dataset: MMEarthDynamicWorldSegmentationDataset | None = None
@@ -269,12 +271,13 @@ class MMEarthDynamicWorldSegmentationDataModule(LightningDataModule):
             sentinel2_bands=self.sentinel2_bands,
             image_size=self.image_size,
             normalize=self.normalize,
-            indices=indices,
+            indices=indices, metadata_root=self.metadata_root, splits_json=self.splits_json,
+            band_stats_json=self.band_stats_json, tile_info_json=self.tile_info_json,
         )
 
     def _make_split_indices(self) -> dict[str, list[int]]:
         data_root = Path(self.data_root)
-        splits_path = find_one(data_root, "*splits.json")
+        splits_path = Path(self.splits_json) if self.splits_json else find_one(self.metadata_root, "*balanced_splits.json")
         splits = json.loads(splits_path.read_text(encoding="utf-8"))
         fixed_matches = sorted(data_root.glob("*fixed.h5"))
         h5_path = fixed_matches[0] if len(fixed_matches) == 1 else find_one(data_root, "*.h5")
@@ -285,48 +288,23 @@ class MMEarthDynamicWorldSegmentationDataModule(LightningDataModule):
         val_indices = validate_indices("val", splits.get("val", []), num_rows)
         test_indices = validate_indices("test", splits.get("test", []), num_rows)
 
-        needs_val = not val_indices and self.fallback_val_fraction > 0
-        needs_test = not test_indices and self.fallback_test_fraction > 0
-        if not needs_val and not needs_test:
-            if self.train_samples is not None and self.train_samples > 0:
-                train_indices = train_indices[: self.train_samples]
-            return {"train": train_indices, "val": val_indices, "test": test_indices}
-
-        if not train_indices:
-            return {"train": [], "val": [], "test": test_indices}
-
-        rng = np.random.default_rng(self.seed)
-        permuted = np.asarray(train_indices)
-        rng.shuffle(permuted)
-        cursor = 0
-
-        if needs_val:
-            val_size = max(1, int(round(len(permuted) * self.fallback_val_fraction)))
-            val_indices = permuted[cursor : cursor + val_size].astype(int).tolist()
-            cursor += val_size
-
-        if needs_test:
-            test_size = max(1, int(round(len(permuted) * self.fallback_test_fraction)))
-            test_indices = permuted[cursor : cursor + test_size].astype(int).tolist()
-            cursor += test_size
-
-        if cursor >= len(permuted):
-            raise ValueError(
-                "Fallback val/test fractions leave no training samples. "
-                f"val_fraction={self.fallback_val_fraction}, test_fraction={self.fallback_test_fraction}"
-            )
-
-        val_set = set(val_indices)
-        test_set = set(test_indices)
-        fallback_train = [idx for idx in train_indices if idx not in val_set and idx not in test_set]
-        if self.train_samples is not None and self.train_samples > 0:
-            fallback_train = fallback_train[: self.train_samples]
-        return {"train": fallback_train, "val": val_indices, "test": test_indices}
+        splits = {"train": train_indices, "val": val_indices, "test": test_indices}
+        for name, indices in splits.items():
+            if not indices or len(indices) != len(set(indices)):
+                raise ValueError(f"Split {name} must be nonempty with unique HDF5 rows")
+        if (set(train_indices) & set(val_indices) or set(train_indices) & set(test_indices)
+                or set(val_indices) & set(test_indices)):
+            raise ValueError("MMEarth split rows overlap")
+        return splits
 
     def teardown(self, stage: str | None = None) -> None:
+        closed = set()
         for dataset in (self.train_dataset, self.val_dataset, self.test_dataset, self.predict_dataset):
-            if dataset is not None:
+            while isinstance(dataset, Subset):
+                dataset = dataset.dataset
+            if dataset is not None and id(dataset) not in closed:
                 dataset.close()
+                closed.add(id(dataset))
 
     @staticmethod
     def _collate(batch: list[dict[str, torch.Tensor | str]]) -> dict[str, torch.Tensor | list[str]]:
@@ -336,6 +314,7 @@ class MMEarthDynamicWorldSegmentationDataModule(LightningDataModule):
             "temporal_coords": torch.stack([item["temporal_coords"] for item in batch]),
             "location_coords": torch.stack([item["location_coords"] for item in batch]),
             "filename": [str(item["filename"]) for item in batch],
+            "s2_type": [str(item["s2_type"]) for item in batch],
         }
 
     def train_dataloader(self) -> DataLoader:
@@ -370,59 +349,3 @@ class MMEarthDynamicWorldSegmentationDataModule(LightningDataModule):
 
     def predict_dataloader(self) -> DataLoader:
         return self.test_dataloader()
-
-
-def _batch_summary(name: str, batch: dict[str, torch.Tensor | list[str]]) -> None:
-    print(f"{name}:")
-    print(f"  image: {tuple(batch['image'].shape)} {batch['image'].dtype}")
-    print(f"  mask: {tuple(batch['mask'].shape)} {batch['mask'].dtype}")
-    print(f"  temporal_coords: {tuple(batch['temporal_coords'].shape)} {batch['temporal_coords'].dtype}")
-    print(f"  location_coords: {tuple(batch['location_coords'].shape)} {batch['location_coords'].dtype}")
-    print(f"  filenames: {batch['filename'][: min(3, len(batch['filename']))]}")
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Smoke test MMEarth Dynamic World dataloaders.")
-    parser.add_argument("--data-root", type=Path, default=Path(DEFAULT_DATA_ROOT))
-    parser.add_argument("--batch-size", type=int, default=2)
-    parser.add_argument("--num-workers", type=int, default=0)
-    parser.add_argument("--image-size", type=int, default=224)
-    parser.add_argument("--fallback-val-fraction", type=float, default=0.1)
-    parser.add_argument("--fallback-test-fraction", type=float, default=0.0)
-    parser.add_argument(
-        "--bands",
-        nargs="+",
-        default=["B2", "B3", "B4", "B8A", "B11", "B12"],
-        help="Sentinel-2 bands to load.",
-    )
-    args = parser.parse_args()
-
-    datamodule = MMEarthDynamicWorldSegmentationDataModule(
-        data_root=args.data_root,
-        sentinel2_bands=args.bands,
-        batch_size=args.batch_size,
-        num_workers=args.num_workers,
-        image_size=args.image_size,
-        normalize=True,
-        fallback_val_fraction=args.fallback_val_fraction,
-        fallback_test_fraction=args.fallback_test_fraction,
-    )
-    datamodule.setup(None)
-
-    print(f"data_root: {args.data_root}")
-    print(f"train_len: {len(datamodule.train_dataset)}")
-    print(f"val_len: {len(datamodule.val_dataset)}")
-    print(f"test_len: {len(datamodule.test_dataset)}")
-
-    _batch_summary("train_batch", next(iter(datamodule.train_dataloader())))
-    _batch_summary("val_batch", next(iter(datamodule.val_dataloader())))
-    _batch_summary("test_batch", next(iter(datamodule.test_dataloader())))
-
-    datamodule.teardown(None)
-    print("dataloader_smoke_test_ok=True")
-
-
-if __name__ == "__main__":
-    # Example:
-    # python mmearth_dynamic_world_datamodule.py --data-root "/data1/aminur/om/MMearth20k/hardcoded" --batch-size 2 --num-workers 0 --image-size 224
-    main()

@@ -1,38 +1,36 @@
-# FairRSFM Requirements
-# Core Deep Learning Framework
-torch>=2.0.0
-torchvision>=0.15.0
-lightning>=2.0.0
-torchmetrics>=1.0.0
-timm>=0.9.0
-transformers>=4.30.0
-
-# Geospatial & Remote Sensing
-terratorch>=0.1.0
-rasterio>=1.3.0
-pyproj>=3.4.0
-shapely>=2.0.0
-h5py>=3.8.0
-tifffile>=2023.1.0
-albumentations>=1.3.0
-
-# GEO-Bench (Benchmark API)
-# Can also be installed directly: pip install git+https://github.com/ServiceNow/geo-bench.git
-geobench>=0.1.0
-
-# Semantic Segmentation
-segmentation-models-pytorch>=0.3.3
-
-# Scientific & Evaluation Metrics
-numpy>=1.24.0,<2.3.0
-scipy>=1.10.0
-scikit-learn>=1.2.0
-pandas>=2.0.0
-matplotlib>=3.7.0
-seaborn>=0.12.0
-
-# Utilities & Logging
-tqdm>=4.65.0
-tensorboard>=2.12.0
-pyyaml>=6.0
-packaging>=21.0
+# Install PyTorch for your CUDA platform first; these versions also support CPU checks.
+torch==2.6.0
+torchvision==0.21.0
+lightning==2.5.1.post0
+torchmetrics==1.6.1
+terratorch==1.1.1
+torchgeo==0.7.1
+segmentation-models-pytorch==0.5.0
+rioxarray==0.19.0
+xarray==2025.4.0
+wandb==0.19.5
+# TerraTorch 1.1.1 requires timm >= 1.0.15.
+timm==1.0.15
+transformers==4.48.2
+huggingface-hub==0.28.1
+# 1.0.0 requires an obsolete huggingface-hub incompatible with TerraTorch.
+geobench==1.1.0
+tacoreader==0.5.6
+# PyArrow 26 requires NumPy 2 at runtime; preserve NumPy 1.26 compatibility.
+pyarrow==25.0.1
+numpy==1.26.4
+scipy==1.15.1
+scikit-learn==1.6.1
+pandas==2.2.2
+h5py==3.16.0
+rasterio==1.4.3
+pyproj==3.7.0
+shapely==2.0.7
+geopandas==1.1.3
+tifffile==2023.4.12
+albumentations==1.4.10
+albucore==0.0.16
+einops==0.8.0
+tensorboard==2.18.0
+PyYAML==6.0.1
+tqdm==4.70.0

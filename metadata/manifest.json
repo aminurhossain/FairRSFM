@@ -1,0 +1,471 @@
+{
+  "schema_version": 1,
+  "datasets": {
+    "eurosat": {
+      "sample_count": 4000,
+      "split_counts": {
+        "train": 2000,
+        "val": 1000,
+        "test": 1000
+      },
+      "resolve_biome_counts": {
+        "0": 68,
+        "12": 921,
+        "4": 2824,
+        "5": 90,
+        "6": 71,
+        "8": 26
+      },
+      "macro6_counts": {
+        "0": 68,
+        "1": 90,
+        "2": 2895,
+        "3": 947
+      },
+      "group_counts_by_split": {
+        "train": {
+          "resolve14": {
+            "0": 39,
+            "12": 468,
+            "4": 1394,
+            "5": 50,
+            "6": 36,
+            "8": 13
+          },
+          "macro6": {
+            "0": 39,
+            "1": 50,
+            "2": 1430,
+            "3": 481
+          }
+        },
+        "val": {
+          "resolve14": {
+            "0": 17,
+            "12": 222,
+            "4": 724,
+            "5": 15,
+            "6": 17,
+            "8": 5
+          },
+          "macro6": {
+            "0": 17,
+            "1": 15,
+            "2": 741,
+            "3": 227
+          }
+        },
+        "test": {
+          "resolve14": {
+            "0": 12,
+            "12": 231,
+            "4": 706,
+            "5": 25,
+            "6": 18,
+            "8": 8
+          },
+          "macro6": {
+            "0": 12,
+            "1": 25,
+            "2": 724,
+            "3": 239
+          }
+        }
+      },
+      "source_dataset": "classification_v1.0/m-eurosat",
+      "source_row_index_definition": "concatenated upstream train, valid, test partition order",
+      "biome_assignment_status": "Preserved historical assignments. Some datasets repeat split-level HDF5 georeferencing; header/legacy discrepancies do not establish label errors. No geographic reassignment was performed.",
+      "hdf5_unique_header_centers": 3,
+      "effective_known_biome_training_count": 1961,
+      "unknown_policy": "Exclude unknown biome 0 from training for every method; keep validation/test samples in overall task metrics and exclude from grouped metrics."
+    },
+    "bigearthnet": {
+      "sample_count": 22000,
+      "split_counts": {
+        "train": 20000,
+        "val": 1000,
+        "test": 1000
+      },
+      "resolve_biome_counts": {
+        "0": 2329,
+        "12": 6962,
+        "4": 9177,
+        "5": 387,
+        "6": 3145
+      },
+      "macro6_counts": {
+        "0": 2329,
+        "1": 387,
+        "2": 12322,
+        "3": 6962
+      },
+      "group_counts_by_split": {
+        "train": {
+          "resolve14": {
+            "0": 2084,
+            "12": 6291,
+            "4": 8395,
+            "5": 356,
+            "6": 2874
+          },
+          "macro6": {
+            "0": 2084,
+            "1": 356,
+            "2": 11269,
+            "3": 6291
+          }
+        },
+        "val": {
+          "resolve14": {
+            "0": 130,
+            "12": 335,
+            "4": 379,
+            "5": 17,
+            "6": 139
+          },
+          "macro6": {
+            "0": 130,
+            "1": 17,
+            "2": 518,
+            "3": 335
+          }
+        },
+        "test": {
+          "resolve14": {
+            "0": 115,
+            "12": 336,
+            "4": 403,
+            "5": 14,
+            "6": 132
+          },
+          "macro6": {
+            "0": 115,
+            "1": 14,
+            "2": 535,
+            "3": 336
+          }
+        }
+      },
+      "source_dataset": "classification_v1.0/m-bigearthnet",
+      "source_row_index_definition": "concatenated upstream train, valid, test partition order",
+      "biome_assignment_status": "Preserved historical assignments. Some datasets repeat split-level HDF5 georeferencing; header/legacy discrepancies do not establish label errors. No geographic reassignment was performed.",
+      "hdf5_unique_header_centers": 17841,
+      "effective_known_biome_training_count": 17916,
+      "unknown_policy": "Exclude unknown biome 0 from training for every method; keep validation/test samples in overall task metrics and exclude from grouped metrics."
+    },
+    "sa_crop": {
+      "sample_count": 5000,
+      "split_counts": {
+        "train": 3000,
+        "val": 1000,
+        "test": 1000
+      },
+      "resolve_biome_counts": {
+        "0": 5,
+        "12": 4355,
+        "13": 640
+      },
+      "macro6_counts": {
+        "0": 5,
+        "3": 4355,
+        "5": 640
+      },
+      "group_counts_by_split": {
+        "train": {
+          "resolve14": {
+            "0": 2,
+            "12": 2640,
+            "13": 358
+          },
+          "macro6": {
+            "0": 2,
+            "3": 2640,
+            "5": 358
+          }
+        },
+        "val": {
+          "resolve14": {
+            "0": 2,
+            "12": 840,
+            "13": 158
+          },
+          "macro6": {
+            "0": 2,
+            "3": 840,
+            "5": 158
+          }
+        },
+        "test": {
+          "resolve14": {
+            "0": 1,
+            "12": 875,
+            "13": 124
+          },
+          "macro6": {
+            "0": 1,
+            "3": 875,
+            "5": 124
+          }
+        }
+      },
+      "source_dataset": "segmentation_v1.0/m-SA-crop-type",
+      "source_row_index_definition": "concatenated upstream train, valid, test partition order",
+      "biome_assignment_status": "Preserved historical assignments. Some datasets repeat split-level HDF5 georeferencing; header/legacy discrepancies do not establish label errors. No geographic reassignment was performed.",
+      "hdf5_unique_header_centers": 1,
+      "effective_known_biome_training_count": 2998,
+      "unknown_policy": "Exclude unknown biome 0 from training for every method; keep validation/test samples in overall task metrics and exclude from grouped metrics."
+    },
+    "cloudsen12": {
+      "sample_count": 5499,
+      "split_counts": {
+        "train": 3849,
+        "val": 825,
+        "test": 825
+      },
+      "resolve_biome_counts": {
+        "1": 704,
+        "10": 240,
+        "11": 345,
+        "12": 218,
+        "13": 732,
+        "14": 40,
+        "2": 183,
+        "3": 38,
+        "4": 752,
+        "5": 230,
+        "6": 703,
+        "7": 744,
+        "8": 525,
+        "9": 45
+      },
+      "macro6_counts": {
+        "1": 972,
+        "2": 1638,
+        "3": 1487,
+        "4": 585,
+        "5": 732,
+        "6": 85
+      },
+      "group_counts_by_split": {
+        "train": {
+          "resolve14": {
+            "1": 493,
+            "10": 168,
+            "11": 241,
+            "12": 153,
+            "13": 512,
+            "14": 28,
+            "2": 128,
+            "3": 27,
+            "4": 526,
+            "5": 161,
+            "6": 492,
+            "7": 521,
+            "8": 367,
+            "9": 32
+          },
+          "macro6": {
+            "1": 681,
+            "2": 1146,
+            "3": 1041,
+            "4": 409,
+            "5": 512,
+            "6": 60
+          }
+        },
+        "val": {
+          "resolve14": {
+            "1": 105,
+            "10": 36,
+            "11": 52,
+            "12": 33,
+            "13": 110,
+            "14": 6,
+            "2": 27,
+            "3": 6,
+            "4": 113,
+            "5": 35,
+            "6": 105,
+            "7": 112,
+            "8": 79,
+            "9": 6
+          },
+          "macro6": {
+            "1": 146,
+            "2": 245,
+            "3": 224,
+            "4": 88,
+            "5": 110,
+            "6": 12
+          }
+        },
+        "test": {
+          "resolve14": {
+            "1": 106,
+            "10": 36,
+            "11": 52,
+            "12": 32,
+            "13": 110,
+            "14": 6,
+            "2": 28,
+            "3": 5,
+            "4": 113,
+            "5": 34,
+            "6": 106,
+            "7": 111,
+            "8": 79,
+            "9": 7
+          },
+          "macro6": {
+            "1": 145,
+            "2": 247,
+            "3": 222,
+            "4": 88,
+            "5": 110,
+            "6": 13
+          }
+        }
+      },
+      "source_sample_count": 5510,
+      "excluded_count": 11,
+      "source_row_index_definition": "GEO-Bench-2 tortilla sample dataframe row index; not split-local index"
+    },
+    "mmearth": {
+      "sample_count": 19992,
+      "split_counts": {
+        "train": 15960,
+        "val": 2016,
+        "test": 2016
+      },
+      "resolve_biome_counts": {
+        "1": 1428,
+        "10": 1428,
+        "11": 1428,
+        "12": 1428,
+        "13": 1428,
+        "14": 1428,
+        "2": 1428,
+        "3": 1428,
+        "4": 1428,
+        "5": 1428,
+        "6": 1428,
+        "7": 1428,
+        "8": 1428,
+        "9": 1428
+      },
+      "macro6_counts": {
+        "1": 4284,
+        "2": 4284,
+        "3": 4284,
+        "4": 2856,
+        "5": 1428,
+        "6": 2856
+      },
+      "group_counts_by_split": {
+        "train": {
+          "resolve14": {
+            "1": 1140,
+            "10": 1140,
+            "11": 1140,
+            "12": 1140,
+            "13": 1140,
+            "14": 1140,
+            "2": 1140,
+            "3": 1140,
+            "4": 1140,
+            "5": 1140,
+            "6": 1140,
+            "7": 1140,
+            "8": 1140,
+            "9": 1140
+          },
+          "macro6": {
+            "1": 3420,
+            "2": 3420,
+            "3": 3420,
+            "4": 2280,
+            "5": 1140,
+            "6": 2280
+          }
+        },
+        "val": {
+          "resolve14": {
+            "1": 144,
+            "10": 144,
+            "11": 144,
+            "12": 144,
+            "13": 144,
+            "14": 144,
+            "2": 144,
+            "3": 144,
+            "4": 144,
+            "5": 144,
+            "6": 144,
+            "7": 144,
+            "8": 144,
+            "9": 144
+          },
+          "macro6": {
+            "1": 432,
+            "2": 432,
+            "3": 432,
+            "4": 288,
+            "5": 144,
+            "6": 288
+          }
+        },
+        "test": {
+          "resolve14": {
+            "1": 144,
+            "10": 144,
+            "11": 144,
+            "12": 144,
+            "13": 144,
+            "14": 144,
+            "2": 144,
+            "3": 144,
+            "4": 144,
+            "5": 144,
+            "6": 144,
+            "7": 144,
+            "8": 144,
+            "9": 144
+          },
+          "macro6": {
+            "1": 432,
+            "2": 432,
+            "3": 432,
+            "4": 288,
+            "5": 144,
+            "6": 288
+          }
+        }
+      },
+      "source_dataset": "MMEarth100k data_100k_v001",
+      "ordered_tile_ids_sha256": "6a979224e8cc7af6ca46a5dae1a621be9617c8ae4c8c210e226fd67ef11ed941",
+      "source_row_index_definition": "row in reconstructed 19,992-tile subset HDF5; upstream HDF5 row is found by original tile_id",
+      "historical_sampling": {
+        "seed": 42,
+        "without_replacement": true,
+        "per_native_biome": {
+          "train": 1140,
+          "val": 144,
+          "test": 144
+        },
+        "authority": "Published ordered IDs and split manifests, not seed-only resampling"
+      },
+      "normalization": "Unchanged MMEarth100k v001 band statistics; not recomputed on this subset",
+      "tile_info_projection": [
+        "S2_DATE",
+        "S2_type",
+        "CRS",
+        "lat",
+        "lon",
+        "biome",
+        "eco_region",
+        "NO_DATA"
+      ],
+      "verification": "Subset HDF5 ordered tile IDs and one-hot biome values checked against subset and original100k tile_info; original100k HDF5 arrays not read."
+    }
+  }
+}

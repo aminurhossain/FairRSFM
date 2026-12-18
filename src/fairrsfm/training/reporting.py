@@ -5,8 +5,10 @@ checkpoints and multi-label thresholds. Undefined JSON values are null.
 """
 
 from contextlib import contextmanager
+import csv
 import json
 import hashlib
+from importlib import metadata as package_metadata
 from pathlib import Path
 
 import numpy as np
@@ -17,14 +19,115 @@ from fairrsfm.evaluation import metrics as m
 from fairrsfm.evaluation.serialization import json_safe
 
 
+EPOCH_METRIC_FIELDS = (
+    "overall_macro_f1", "overall_micro_f1", "overall_accuracy", "overall_miou",
+    "overall_mAP", "overall_ece", "ece_disparity", "worst_case_macro_f1",
+    "best_case_macro_f1", "worst_case_miou", "best_case_miou", "worst_case", "best_case",
+    "group_mean", "group_std", "performance_equity_ratio", "normalized_fairness_range",
+    "gini_coefficient", "disparity", "equalized_odds_disparity", "demographic_parity_disparity",
+)
+
+
+def validate_epoch_metrics(record):
+    """Require the complete export schema, allowing explicitly explained nulls."""
+    missing = set(EPOCH_METRIC_FIELDS) - record.keys()
+    if missing:
+        raise ValueError(f"Missing epoch metrics: {sorted(missing)}")
+    for field in EPOCH_METRIC_FIELDS:
+        if record[field] is None:
+            if not record.get("metric_unavailability", {}).get(field):
+                raise ValueError(f"Unexplained unavailable metric: {field}")
+        elif not np.isfinite(record[field]):
+            raise ValueError(f"Nonfinite epoch metric: {field}")
+    group_fields = {"macro_f1", "micro_f1", "accuracy", "ece", "mAP", "miou"}
+    for group, scores in record["per_group_metrics"].items():
+        if group_fields - scores.keys():
+            raise ValueError(f"Missing group metrics for {group}")
+        for field in group_fields:
+            if scores[field] is None and field not in scores.get("metric_unavailability", {}):
+                raise ValueError(f"Unexplained unavailable group metric: {group}/{field}")
+
+
+def write_epoch_history(callback):
+    """Keep full JSON and CSV histories for every task, with no metric whitelist.
+
+    CSV expands nested mappings into dotted columns and stores lists as JSON.
+    An epoch with only one evaluated split remains visible, with the other null.
+    """
+    histories = {}
+    output = Path(callback.output_dir)
+    for split in ("val", "test"):
+        rows = getattr(callback, f"{split}_history", [])
+        path = output / f"{split}_results.json"
+        if not rows and path.exists():
+            rows = json.loads(path.read_text())
+            if isinstance(rows, dict):
+                rows = [rows] if "epoch" in rows else [r.get(split, r) for r in rows.values()]
+        histories[split] = {r["epoch"]: r for r in rows}
+    joined = [{"epoch": epoch, **{split: rows.get(epoch) for split, rows in histories.items()}}
+              for epoch in sorted(set(histories["val"]) | set(histories["test"]))]
+    write_json(output / "epoch_eval_history.json", joined)
+
+    def flatten(value, prefix=""):
+        if isinstance(value, dict) and value:
+            return {key: leaf for name, child in value.items()
+                    for key, leaf in flatten(child, f"{prefix}.{name}" if prefix else name).items()}
+        return {prefix: json.dumps(value, allow_nan=False) if isinstance(value, (list, dict)) else value}
+
+    rows = []
+    for item in joined:
+        row = {"epoch": item["epoch"]}
+        for split in ("val", "test"):
+            if item[split] is not None:
+                row.update({f"{split}_{key}": value for key, value in flatten(item[split]).items()})
+        rows.append(row)
+    columns = ["epoch"] + sorted({key for row in rows for key in row} - {"epoch"})
+    temporary = output / "epoch_eval_history.csv.tmp"
+    with temporary.open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=columns)
+        writer.writeheader()
+        writer.writerows(rows)
+    temporary.replace(output / "epoch_eval_history.csv")
+
+
+def metadata_fingerprints(args):
+    """Hash only explicitly selected small metadata/configuration artifacts."""
+    candidates = dict(getattr(args, "metadata_files", {}) or {})
+    for name in ("biome_map", "config", "splits_json", "band_stats_json", "tile_info_json", "biomes_csv"):
+        value = getattr(args, name, None)
+        if value is not None:
+            candidates[name] = value
+    fingerprints = {}
+    for label, value in candidates.items():
+        path = Path(value)
+        if path.is_file():
+            fingerprints[label] = {"path": str(path.resolve()),
+                                   "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    return fingerprints
+
+
+def dependency_versions():
+    versions = {}
+    for package in ("torch", "torchvision", "lightning", "torchmetrics", "timm", "terratorch", "numpy",
+                    "scipy", "scikit-learn", "pandas", "h5py", "rasterio", "pyproj", "tacoreader", "geobench"):
+        try:
+            versions[package] = package_metadata.version(package)
+        except package_metadata.PackageNotFoundError:
+            versions[package] = None
+    return versions
+
+
 def record_config(output_dir, script, args):
     script = Path(script)
     package = Path(__file__).resolve().parents[1]
-    sources = [p for folder in ("training", "methods", "data", "evaluation")
-               for p in sorted((package / folder).glob("*.py"))]
+    sources = [p for folder in ("training", "methods", "data", "evaluation", "models", "biomes", "runners")
+               for p in sorted((package / folder).rglob("*.py"))
+               if p.resolve().is_relative_to(package)]
     write_json(Path(output_dir) / "training_config.json", {
         "script": str(script.resolve()), "script_sha256": hashlib.sha256(script.read_bytes()).hexdigest(),
         "shared_source_sha256": {str(p.relative_to(package)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources},
+        "metadata_fingerprints": metadata_fingerprints(args),
+        "dependency_versions": dependency_versions(),
         "arguments": vars(args), "metric_protocol": "present_gt_v1", "per_epoch_test": True,
     })
 
@@ -56,6 +159,44 @@ def macro_f1_present(truth, prediction, **kwargs):
     if truth.ndim == 2:
         return m.compute_subgroup_macro_f1_multilabel(truth, prediction, truth.shape[1])
     return m.compute_subgroup_macro_f1(truth, prediction)
+
+
+def restore_validation_thresholds(callback, checkpoint_path, epoch):
+    """Restore BigEarthNet thresholds from the selected checkpoint's own run.
+
+    The caller supplies the checkpoint's stored epoch, never an inferred epoch
+    from its filename. Missing same-epoch validation thresholds are an error;
+    test probabilities must not be used to reconstruct them.
+    """
+    checkpoint_path = Path(checkpoint_path)
+    run_dir = checkpoint_path.parent
+    if run_dir.name == "checkpoints":
+        run_dir = run_dir.parent
+    history_path = run_dir / "val_results.json"
+    stored = json.loads(history_path.read_text())
+    if isinstance(stored, list):
+        history = stored
+    elif isinstance(stored, dict) and "epoch" in stored:
+        history = [stored]
+    elif isinstance(stored, dict):
+        history = [row.get("val", row) for row in stored.values() if isinstance(row, dict)]
+    else:
+        raise ValueError(f"Invalid validation history in {history_path}")
+    matches = [row for row in history if row.get("epoch") == int(epoch)
+               and "optimal_thresholds" in row]
+    if not matches:
+        raise ValueError(f"No saved validation thresholds for checkpoint epoch {epoch} in {history_path}")
+    record = matches[-1]
+    if record.get("threshold_epoch", int(epoch)) != int(epoch):
+        raise ValueError("Saved validation thresholds have a mismatched source epoch")
+    thresholds = np.asarray(record["optimal_thresholds"], dtype=float)
+    if (thresholds.shape != (callback.num_classes,) or not np.isfinite(thresholds).all()
+            or (thresholds < 0.1).any() or (thresholds > 0.95).any()):
+        raise ValueError("Saved validation thresholds have invalid class count or values")
+    callback.opt_thresholds = thresholds
+    callback.threshold_epoch = int(epoch)
+    callback.threshold_source = str(history_path)
+    return thresholds
 
 
 def finalize_selected(trainer, model):
@@ -153,6 +294,8 @@ def support_diagnostics(truth, pred, num_classes, *, multilabel=False, sample_co
         pred_count = np.bincount(pred.astype(int), minlength=num_classes)
         tp = np.bincount(truth[truth == pred].astype(int), minlength=num_classes)
     den = true_count + pred_count
+    fp, fn = pred_count - tp, true_count - tp
+    iou_den = tp + fp + fn
     scores = np.divide(2 * tp, den, out=np.zeros(num_classes, dtype=float), where=den > 0)
     active, union = true_count > 0, den > 0
     return {
@@ -166,7 +309,12 @@ def support_diagnostics(truth, pred, num_classes, *, multilabel=False, sample_co
         "macro_f1_union": float(scores[union].mean()) if union.any() else None,
         "per_class": [
             {"class_id": c, "true_count": int(true_count[c]), "predicted_count": int(pred_count[c]),
-             "true_positive_count": int(tp[c]), "f1": float(scores[c]) if union[c] else None}
+             "true_positive_count": int(tp[c]), "false_positive_count": int(fp[c]),
+             "false_negative_count": int(fn[c]), "true_negative_count": int(len(truth) - tp[c] - fp[c] - fn[c]),
+             "f1": float(scores[c]) if union[c] else None,
+             "iou": float(tp[c] / iou_den[c]) if iou_den[c] else None,
+             "precision": float(tp[c] / pred_count[c]) if pred_count[c] else None,
+             "recall": float(tp[c] / true_count[c]) if true_count[c] else None}
             for c in range(num_classes)
         ],
     }
@@ -177,7 +325,7 @@ def report_epoch(callback, biome_data, epoch, tb, tb_prefix, label, pl_module=No
     """Score a validation or test split and persist one consistent epoch record."""
     if label not in {"val", "test"}:
         raise ValueError(f"Unsupported split {label}")
-    multilabel, segmentation = task == "bigearthnet", task in {"sa_crop", "mmearth"}
+    multilabel, segmentation = task == "bigearthnet", task in {"sa_crop", "mmearth", "cloudsen12"}
     num_classes = callback.num_classes
     data = {}
     for group, source in biome_data.items():
@@ -219,7 +367,8 @@ def report_epoch(callback, biome_data, epoch, tb, tb_prefix, label, pl_module=No
         else:
             f1 = m.compute_subgroup_macro_f1(yt, yp, num_classes)
             acc = float((yt == yp).mean()) if len(yt) else float("nan")
-        result = {"macro_f1": f1, "accuracy": acc, "sample_count": row["sample_count"]}
+        result = {"macro_f1": f1, "accuracy": acc, "sample_count": row["sample_count"],
+                  "miou": None, "mAP": None, "ece": None}
         if segmentation:
             result["miou"] = m.compute_miou(yt, yp, num_classes, ignore_index)
             result["valid_pixel_count"] = len(yt)
@@ -235,6 +384,15 @@ def report_epoch(callback, biome_data, epoch, tb, tb_prefix, label, pl_module=No
                 result["ece"] = m.compute_ece_single_label(yt, pr, yp)
                 result["mAP"] = m.compute_map_score_single_label(yt, pr, num_classes)
         result["micro_f1"] = float(f1_score(yt, yp, average="micro", zero_division=0)) if len(yt) else None
+        result["metric_unavailability"] = {
+            key: ("Not part of the segmentation reporting protocol; only maximum class confidence is retained."
+                  if key == "mAP" and segmentation else
+                  "Not part of the classification reporting protocol." if key == "miou" and not segmentation else
+                  "Probabilities unavailable." if key in {"ece", "mAP"} and pr is None else
+                  "Undefined for the observed ground-truth support.")
+            for key in ("macro_f1", "micro_f1", "accuracy", "miou", "mAP", "ece")
+            if result[key] is None or not np.isfinite(result[key])
+        }
         return result
 
     pooled = {"true": all_true, "pred": all_pred,
@@ -276,6 +434,7 @@ def report_epoch(callback, biome_data, epoch, tb, tb_prefix, label, pl_module=No
         eq, dp = m.compute_equalized_odds_single_label(known, num_classes), m.compute_demographic_parity_single_label(known, num_classes)
     record = {
         "epoch": int(epoch), "split": label, "task": task, "metric_protocol": "present_gt_v1",
+        "report_schema": "complete_epoch_v1", "primary_metric": primary,
         "overall_macro_f1": overall["macro_f1"], "global_macro_f1": overall["macro_f1"],
         "overall_accuracy": overall["accuracy"], "global_accuracy": overall["accuracy"],
         "overall_micro_f1": overall["micro_f1"],
@@ -284,7 +443,9 @@ def report_epoch(callback, biome_data, epoch, tb, tb_prefix, label, pl_module=No
         "overall_miou": overall.get("miou"), "global_miou": overall.get("miou"),
         "sample_count": pooled["sample_count"], "per_group_metrics": groups,
         "worst_case_macro_f1": min((v["macro_f1"] for v in groups.values()), default=float("nan")),
+        "best_case_macro_f1": max((v["macro_f1"] for v in groups.values()), default=float("nan")),
         "worst_case_miou": fairness["worst_case"] if segmentation else None,
+        "best_case_miou": fairness["best_case"] if segmentation else None,
         "worst_case": fairness["worst_case"], "best_case": fairness["best_case"],
         "group_mean": fairness["mean"], "group_std": fairness["std"],
         "performance_equity_ratio": fairness["per"], "normalized_fairness_range": fairness["nfr"],
@@ -292,12 +453,36 @@ def report_epoch(callback, biome_data, epoch, tb, tb_prefix, label, pl_module=No
         "equalized_odds_disparity": eq, "demographic_parity_disparity": dp,
         "per_biome_miou": primary_scores if segmentation else {},
         "per_biome_macro_f1": {g: v["macro_f1"] for g, v in groups.items()},
+        "overall_diagnostics": support_diagnostics(all_true, all_pred, num_classes,
+            multilabel=multilabel, sample_count=pooled["sample_count"]),
+        "valid_pixel_count": len(all_true) if segmentation else None,
     }
+    record = json_safe(record)
+    record["metric_unavailability"] = {
+        key: (overall["metric_unavailability"].get(key.removeprefix("overall_")) or
+              ("Not part of the classification reporting protocol." if "miou" in key and not segmentation else
+               "Undefined for the observed group scores or ground-truth support."))
+        for key in EPOCH_METRIC_FIELDS if record[key] is None
+    }
+    validate_epoch_metrics(record)
     if multilabel:
         record.update(optimal_thresholds=callback.opt_thresholds.tolist(), threshold_epoch=int(epoch),
                       overall_macro_f1_opt=overall["macro_f1"])
     if label == "val" and pl_module is not None:
         pl_module.val_biome_metrics = primary_scores
+        pl_module._val_biome_metrics_epoch = int(epoch)
+        from fairrsfm.training.protocol import apply_validation_feedback
+        if apply_validation_feedback(pl_module, primary_scores, epoch):
+            dbr = getattr(getattr(pl_module, "method_protocol", None), "dbr", None)
+            if dbr is None:
+                dbr = pl_module.reweighter
+            record["dbr_feedback"] = {
+                "protocol": dbr.get_extra_state()["protocol"],
+                "epoch": int(dbr.last_update_epoch),
+                "metric": primary,
+                "weights_for_next_epoch": dict(zip(dbr.biomes, dbr.weights.cpu().tolist())),
+                "ema_validation_metric": dict(zip(dbr.biomes, dbr.ema_metric.cpu().tolist())),
+            }
         pl_module.log(f"val/benchmark_{primary}", overall[primary], on_step=False, on_epoch=True)
         pl_module.log(f"val/worst_case_{primary}", fairness["worst_case"], on_step=False, on_epoch=True)
     history_name = f"{label}_history"
@@ -316,6 +501,7 @@ def report_epoch(callback, biome_data, epoch, tb, tb_prefix, label, pl_module=No
     setattr(callback, history_name, history)
     if persist:
         write_json(Path(callback.output_dir) / f"{label}_results.json", history)
+        write_epoch_history(callback)
     print(f"\n[{task} {label}] epoch={epoch} overall {primary}={overall[primary]:.4f} worst={fairness['worst_case']:.4f}")
     for group, v in groups.items():
         diag = diagnostics[group]

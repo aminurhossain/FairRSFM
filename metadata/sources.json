@@ -1,0 +1,72 @@
+{
+  "metadata_schema_version": 1,
+  "download_reference_checked": "2026-12-16/17",
+  "verification_scope": "Published upstream checksums are supplied as download verification targets. Local multi-GB imagery/archive hashes were not computed; metadata/provenance.json records locally checked sidecar hashes. Original download git revisions were not recorded.",
+  "datasets": {
+    "eurosat": {
+      "benchmark_version": "GEO-Bench 1.0",
+      "repository": "recursix/geo-bench-1.0",
+      "download_revision": "1e5754337032f097396db62cc15a5ff88f4618e8",
+      "file": "classification_v1.0/m-eurosat.zip",
+      "download_url": "https://huggingface.co/datasets/recursix/geo-bench-1.0/resolve/1e5754337032f097396db62cc15a5ff88f4618e8/classification_v1.0/m-eurosat.zip",
+      "upstream_archive_sha256": "ea1d66258e7a789b24e9f7cfdf7498f3c12129f7725e4710a73547db72329804",
+      "checksum_source": "https://huggingface.co/datasets/recursix/geo-bench-1.0/blob/main/classification_v1.0/m-eurosat.zip",
+      "original_dataset": "https://github.com/phelber/eurosat",
+      "sample_id_namespace": "GEO-Bench 1.0 sample_name / .hdf5 filename stem",
+      "original_source_filename_crosswalk": "Not present in available GEO-Bench metadata; no reconstructed source filenames are claimed."
+    },
+    "bigearthnet": {
+      "benchmark_version": "GEO-Bench 1.0",
+      "repository": "recursix/geo-bench-1.0",
+      "download_revision": "1e5754337032f097396db62cc15a5ff88f4618e8",
+      "file": "classification_v1.0/m-bigearthnet.zip",
+      "download_url": "https://huggingface.co/datasets/recursix/geo-bench-1.0/resolve/1e5754337032f097396db62cc15a5ff88f4618e8/classification_v1.0/m-bigearthnet.zip",
+      "upstream_archive_sha256": "a72d3b7a60ec8fec67b5c4143d18ad7e10858d9633621b1f5db82e955d77f658",
+      "checksum_source": "https://huggingface.co/datasets/recursix/geo-bench-1.0/blob/main/classification_v1.0/m-bigearthnet.zip",
+      "original_dataset": "https://mlhub.earth/10.14279/depositonce-10149",
+      "sample_id_namespace": "GEO-Bench 1.0 sample_name / .hdf5 filename stem",
+      "original_source_filename_crosswalk": "Not present in available GEO-Bench metadata; no reconstructed source filenames are claimed."
+    },
+    "sa_crop": {
+      "benchmark_version": "GEO-Bench 1.0",
+      "repository": "recursix/geo-bench-1.0",
+      "download_revision": "1e5754337032f097396db62cc15a5ff88f4618e8",
+      "file": "segmentation_v1.0/m-SA-crop-type.zip",
+      "download_url": "https://huggingface.co/datasets/recursix/geo-bench-1.0/resolve/1e5754337032f097396db62cc15a5ff88f4618e8/segmentation_v1.0/m-SA-crop-type.zip",
+      "upstream_archive_sha256": "3dc1e64c374a7f903713d811cbefddaec62a8136f5020bed4f87219f08bd260a",
+      "checksum_source": "https://huggingface.co/datasets/recursix/geo-bench-1.0/blob/main/segmentation_v1.0/m-SA-crop-type.zip",
+      "original_dataset": "https://mlhub.earth/data/ref_south_africa_crops_competition_v1",
+      "sample_id_namespace": "GEO-Bench 1.0 sample_name / .hdf5 filename stem",
+      "original_source_filename_crosswalk": "Not present in available GEO-Bench metadata; no reconstructed source filenames are claimed."
+    },
+    "cloudsen12": {
+      "benchmark_version": "GEO-Bench-2 CloudSEN12 tortilla export",
+      "repository": "aialliance/cloudsen12",
+      "download_revision": "7b72e755b787231c2263ad70c9d04eba38bdbb93",
+      "file": "geobench_cloudsen12.tortilla",
+      "download_url": "https://huggingface.co/datasets/aialliance/cloudsen12/resolve/7b72e755b787231c2263ad70c9d04eba38bdbb93/geobench_cloudsen12.tortilla",
+      "upstream_archive_sha256": "16b3c03d7b15cf42f6ef0cee6d453b6ad8ebbe7744674c4b58657511f7f5d0c0",
+      "checksum_source": "https://geo-bench-2.readthedocs.io/en/latest/_modules/geobench_v2/datasets/cloudsen12.html",
+      "original_dataset": "https://huggingface.co/datasets/tacofoundation/cloudsen12",
+      "sample_id_namespace": "Full ROI/date/Sentinel-2 product ID from tortilla metadata, paired with original tortilla row index",
+      "split_policy": "Release-specific seed-42 biome-stratified 3849/825/825; not the upstream tortilla split column"
+    },
+    "mmearth": {
+      "benchmark_version": "Original MMEarth100k v001, 128x128",
+      "source_family": "MMEarth, separate from GEO-Bench",
+      "download_page": "https://sid.erda.dk/sharelink/CoaUojVXzu",
+      "upstream_code": "https://github.com/vishalned/MMEarth-data",
+      "download_script_reference": "https://github.com/vishalned/MMEarth-data/blob/main/bash_scripts/data_100k_128.sh",
+      "files": {
+        "data_100k_v001.h5": "https://sid.erda.dk/share_redirect/CoaUojVXzu/data_100k_v001.h5",
+        "data_100k_v001_tile_info.json": "https://sid.erda.dk/share_redirect/CoaUojVXzu/data_100k_v001_tile_info.json",
+        "data_100k_v001_band_stats.json": "https://sid.erda.dk/share_redirect/CoaUojVXzu/data_100k_v001_band_stats.json",
+        "data_100k_v001_splits.json": "https://sid.erda.dk/share_redirect/CoaUojVXzu/data_100k_v001_splits.json",
+        "LICENSE-data": "https://sid.erda.dk/share_redirect/CoaUojVXzu/LICENSE-data"
+      },
+      "upstream_imagery_sha256": null,
+      "sample_id_namespace": "Original MMEarth metadata.tile_id, preserved as a string",
+      "selection_authority": "mmearth/samples.csv subset_index order and source_tile_id; exact released split files"
+    }
+  }
+}

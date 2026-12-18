@@ -9,7 +9,7 @@ def per_sample_task_loss(logits, target, task, ignore_index=-1):
         return F.binary_cross_entropy_with_logits(logits, target.float(), reduction="none").mean(-1)
     if task == "eurosat":
         return F.cross_entropy(logits, target.long(), reduction="none")
-    if task not in {"sa_crop", "mmearth"}:
+    if task not in {"sa_crop", "mmearth", "cloudsen12"}:
         raise ValueError(f"Unknown task {task}")
     if target.ndim == 4 and target.shape[1] == 1:
         target = target[:, 0]

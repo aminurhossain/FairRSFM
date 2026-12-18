@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "models": [
+    "prithvi",
+    "satmae",
+    "dofa",
+    "terrafm"
+  ],
+  "methods": [
+    "erm",
+    "groupdro",
+    "dbr",
+    "bolp"
+  ],
+  "datasets": {
+    "eurosat": {
+      "task": "classification",
+      "num_classes": 10
+    },
+    "bigearthnet": {
+      "task": "multilabel",
+      "num_classes": 43
+    },
+    "sa_crop": {
+      "task": "segmentation",
+      "num_classes": 10
+    },
+    "mmearth": {
+      "task": "segmentation",
+      "num_classes": 9
+    },
+    "cloudsen12": {
+      "task": "segmentation",
+      "num_classes": 4
+    }
+  },
+  "common": {
+    "epochs": 50,
+    "image_size": 224,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "eta_min": 1e-06,
+    "precision": "32-true",
+    "workers": 4,
+    "seed": 42,
+    "dbr_alpha": 0.5,
+    "dbr_ema": 0.9,
+    "eta_q": 0.01,
+    "head_hidden_dim": 256,
+    "head_dropout": 0.0,
+    "selection": "overall",
+    "batch_size": 64,
+    "patience": 15,
+    "classification_head": "mlp"
+  },
+  "task_training": {
+    "segmentation": {
+      "batch_size": 32
+    }
+  }
+}
